@@ -160,9 +160,11 @@ debug-panel input is focused.
 
 ### HUD (DOM overlay, not 3D text)
 
-- Credits (large), coins won this session, bed coin count (debug), and an INSERT COIN button
-  that is always available in the prototype (play-money, no backend).
-- Drop button, mute.
+- Credits (large), coins won this session and a compact debug stats panel (step time, bodies,
+  bed/free/carry/bonus counts, payback; no fps row).
+- Top-bar icon buttons for sound, insert coin, aim mode and reset; DROP stays in the bottom row
+  on pointer-fine screens and the row is hidden on touch/narrow screens, where tapping the bed
+  drops. INSERT COIN is always available in the prototype (play-money, no backend).
 - Bonus banner ("MULTIPLIER ×5 — +5") and an effect tray with a text countdown per active effect
   (`OVERDRIVE 6s`, `SHIELD 3s`, `TRIPLE DROP ×2`, `GIANT ×4`). The tray is a horizontal pill row
   on portrait, a corner stack on landscape; it never covers the tray.
@@ -175,8 +177,9 @@ debug-panel input is focused.
   skill. It doubles as an accessibility option.
 - In-world: a ghost coin at the selected feeder slot + a landing ring on the bed. The slot is
   highlighted for a moment before/after release; the safe/unsafe color tracks the pusher.
-- Portrait layout: machine above, credits/DROP/INSERT COIN in a bottom bar; landscape uses
-  corner panels. Never let the HUD cover the tray.
+- Portrait layout: machine above, credits in the top bar, no bottom action row (tap the bed to
+  drop); landscape uses corner panels and a side DROP column when the pointer is fine. Never let
+  the HUD cover the tray.
 
 ### Bonus coins and special effects
 

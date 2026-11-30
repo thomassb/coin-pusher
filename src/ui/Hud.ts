@@ -2,7 +2,6 @@ import { BONUS_META } from '../config/bonusMeta';
 import { BONUS_KINDS, type EffectKind } from '../sim/bonus';
 
 export interface HudFrame {
-  fps: number;
   stepMs: number;
   bodies: number;
   steps: number;
@@ -50,6 +49,17 @@ function button(label: string, className: string, onClick: () => void): HTMLButt
   return element;
 }
 
+function iconButton(
+  glyph: string,
+  label: string,
+  onClick: () => void,
+): HTMLButtonElement {
+  const element = button(glyph, 'hud__icon-button', onClick);
+  element.setAttribute('aria-label', label);
+  element.title = label;
+  return element;
+}
+
 /** DOM overlay: credits, session score, physics counters and arcade buttons. */
 export class Hud {
   /** Top and bottom HUD rows, measured by the camera fit. */
@@ -58,8 +68,8 @@ export class Hud {
   private readonly credits: HTMLElement;
   private readonly scoreLine: HTMLElement;
   private readonly stats: HTMLDListElement;
-  private readonly soundButton: HTMLButtonElement;
-  private readonly aimButton: HTMLButtonElement;
+  private readonly soundIcon: HTMLButtonElement;
+  private readonly aimIcon: HTMLButtonElement;
   private readonly dropButton: HTMLButtonElement;
   private readonly toast: HTMLElement;
   private readonly effects: HTMLElement;
@@ -118,6 +128,16 @@ export class Hud {
     brand.append(title, this.helpButton);
     top.append(brand, score);
 
+    const tools = document.createElement('div');
+    tools.className = 'hud__tools';
+    this.soundIcon = iconButton('♪', 'Sound on', handlers.onToggleMute);
+    this.soundIcon.setAttribute('aria-pressed', 'true');
+    const insertIcon = iconButton('+', 'Insert coin', handlers.onInsertCoin);
+    this.aimIcon = iconButton('◎', 'Aim mode off', handlers.onToggleAim);
+    this.aimIcon.setAttribute('aria-pressed', 'false');
+    const resetIcon = iconButton('↻', 'Reset bed', handlers.onReset);
+    tools.append(this.soundIcon, insertIcon, this.aimIcon, resetIcon);    top.append(tools);
+
     const bottom = document.createElement('div');
     bottom.className = 'hud__bottom';
     this.bottomElement = bottom;
@@ -127,16 +147,8 @@ export class Hud {
 
     const actions = document.createElement('div');
     actions.className = 'hud__actions';
-    this.soundButton = button('SOUND ON', 'hud__button', handlers.onToggleMute);
-    this.aimButton = button('AIM OFF', 'hud__button', handlers.onToggleAim);
     this.dropButton = button('DROP', 'hud__button hud__button--primary', handlers.onDrop);
-    actions.append(
-      this.dropButton,
-      button('INSERT COIN', 'hud__button', handlers.onInsertCoin),
-      this.soundButton,
-      this.aimButton,
-      button('RESET', 'hud__button hud__button--ghost', handlers.onReset),
-    );
+    actions.append(this.dropButton);
 
     bottom.append(this.stats, actions);
 
@@ -283,8 +295,14 @@ export class Hud {
 
   update(frame: HudFrame): void {
     this.credits.textContent = String(frame.credits);
-    this.soundButton.textContent = frame.muted ? 'SOUND OFF' : 'SOUND ON';
-    this.aimButton.textContent = frame.aimMode ? 'AIM ON' : 'AIM OFF';
+    this.soundIcon.classList.toggle('hud__icon-button--off', frame.muted);
+    this.soundIcon.setAttribute('aria-pressed', String(!frame.muted));
+    this.soundIcon.setAttribute('aria-label', frame.muted ? 'Sound off' : 'Sound on');
+    this.soundIcon.title = frame.muted ? 'Sound off (M)' : 'Sound on (M)';
+    this.aimIcon.classList.toggle('hud__icon-button--active', frame.aimMode);
+    this.aimIcon.setAttribute('aria-pressed', String(frame.aimMode));
+    this.aimIcon.setAttribute('aria-label', frame.aimMode ? 'Aim mode on' : 'Aim mode off');
+    this.aimIcon.title = frame.aimMode ? 'Aim on (G)' : 'Aim off (G)';
     this.panelSoundButton.textContent = frame.muted ? 'SOUND OFF' : 'SOUND ON';
     this.phaseButton.textContent = `PHASE BAR ${frame.phaseBar ? 'ON' : 'OFF'}`;
     this.snapshotButton.textContent = `RESUME BED ${frame.snapshot ? 'ON' : 'OFF'}`;
@@ -319,7 +337,6 @@ export class Hud {
     this.effects.classList.toggle('hud__effects--empty', pills.length === 0);
 
     const rows: Array<[string, string, string]> = [
-      ['fps', 'fps', frame.fps.toFixed(0)],
       ['step', 'step', `${frame.stepMs.toFixed(2)} ms`],
       ['bodies', 'bodies', String(frame.bodies)],
       ['steps', 'steps', String(frame.steps)],

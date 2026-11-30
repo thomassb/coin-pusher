@@ -53,6 +53,31 @@ body {
   gap: 16px;
 }
 
+.hud__top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 16px;
+}
+
+.hud__brand {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.hud__score {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.hud__tools {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: end;
+  display: flex;
+  gap: 6px;
+}
+
 .hud__bottom {
   align-items: flex-end;
 }
@@ -293,6 +318,7 @@ body {
 
 .hud__icon-button {
   pointer-events: auto;
+  position: relative;
   display: grid;
   place-items: center;
   width: 30px;
@@ -312,9 +338,30 @@ body {
   border-color: rgba(242, 193, 78, 0.55);
 }
 
+.hud__icon-button--off {
+  color: rgba(170, 186, 196, 0.45);
+}
+
+.hud__icon-button--off::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 50%;
+  height: 1px;
+  background: currentColor;
+  transform: rotate(-45deg);
+}
+
+.hud__icon-button--active {
+  color: #7fe8ff;
+  border-color: rgba(127, 232, 255, 0.6);
+  box-shadow: 0 0 10px rgba(127, 232, 255, 0.25);
+}
+
 .hud__phase {
   position: fixed;
-  top: calc(84px + env(safe-area-inset-top, 0px));
+  top: calc(124px + env(safe-area-inset-top, 0px));
   left: 50%;
   width: min(52vw, 300px);
   height: 8px;
@@ -348,7 +395,7 @@ body {
 }
 
 .hud--phase .hud__effects {
-  top: calc(102px + env(safe-area-inset-top, 0px));
+  top: calc(142px + env(safe-area-inset-top, 0px));
 }
 
 .hud__panel {
@@ -476,8 +523,7 @@ body {
   }
 }
 
-/* Portrait (phones and tablets): DROP spans the width, secondary actions
-   share one row, and the stack is centred on wide tablets. */
+/* Portrait (phones and tablets): the stack is centred on wide tablets. */
 @media (orientation: portrait) and (min-height: 480px) {
   .hud__bottom {
     flex-direction: column;
@@ -494,18 +540,8 @@ body {
     align-self: flex-start;
   }
 
-  .hud__actions {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
-  }
-
   .hud__button {
     width: 100%;
-  }
-
-  .hud__button--primary {
-    grid-column: 1 / -1;
   }
 }
 
@@ -554,6 +590,18 @@ body {
 
   .hud__button--primary {
     min-height: 52px;
+  }
+}
+
+/* Touch and narrow screens: the top tools replace the bottom action row. */
+@media (pointer: coarse), (max-width: 640px) {
+  .hud__actions {
+    display: none;
+  }
+
+  .hud__icon-button {
+    width: 34px;
+    height: 34px;
   }
 }
 

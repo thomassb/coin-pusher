@@ -55,7 +55,9 @@ to `main` (and on manual `workflow_dispatch`). One-time setup in the repository:
   overdrive speeds the phase-based pusher ×2.4 for 8 s, earthquake applies one capped radial
   impulse, gutter shield raises physical gates for 10 s, and giant coins make the next six
   placements 2×/8× mass/2 credits for 8 s. Each kind has a tint, a floating glyph, a bubble in
-  the effect tray and its own stinger; the HUD banner names the win.
+  the effect tray and its own stinger; the HUD banner names the win. The shield raises visible
+  glowing gates, overdrive heats the pusher chrome, and bonus wins/splits fire a colour-matched
+  spark burst.
 - Drop with timing. The M6 two-slot feeder is the default: two fixed slots at `x = ±0.12`,
   selected by the seeded RNG with jitter, and a visual-only brass upper slide with two open
   chutes. The selected slot bezel lights cyan and the ghost/ring repeats it. The aimed drop
@@ -82,9 +84,11 @@ to `main` (and on manual `workflow_dispatch`). One-time setup in the repository:
   `Esc`/`H`, CLOSE or a backdrop tap. Toggles persist with the profile.
 - Touch: tap the bed (or DROP) to release; a drag only aims in the AIM debug mode, so it never
   drops by accident. Short haptic tick on successful drops where the browser supports it.
-- Responsive HUD: portrait phones get a full-width DROP with one secondary row, safe-area
-  padding and a 2×2 compact stats panel; short landscape gets a side action column so the tray
-  stays clear. The camera fits the machine inside the space the HUD leaves free.
+- Responsive HUD: sound, insert-coin, aim and reset live as icon buttons in the top bar; the
+  bottom action row keeps only DROP and is hidden entirely on touch/narrow screens, where a tap
+  on the bed drops. Portrait phones get a compact stats panel and safe-area padding; short
+  landscape gets a side DROP column so the tray stays clear. The camera fits the machine inside
+  the space the HUD leaves free.
 - Synthesised audio: drop clinks, payout chime, pusher motor hum; SOUND toggle (`M`), mute
   persists across reloads.
 - Payout spark burst, cascade counter, session payback and camera micro-shake (reduced-motion

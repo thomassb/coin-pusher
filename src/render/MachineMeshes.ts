@@ -8,6 +8,10 @@ export interface MachineMeshes {
   readonly group: THREE.Group;
   updatePusher(faceZ: number): void;
   updateFeederSlot(index: number): void;
+  /** 0 = gutter gates hidden, 1 = fully raised shield. */
+  updateShield(amount: number): void;
+  /** 0 = chrome pusher, 1 = overdrive glow. */
+  updateOverdrive(amount: number): void;
   dispose(): void;
 }
 
@@ -31,7 +35,8 @@ function box(
 }
 
 export function createMachineMeshes(): MachineMeshes {
-  const { bed, wall, lip, tray, divider, pusher, machine, drop, coin } = machineConfig;
+  const { bed, wall, lip, tray, divider, gutter, pusher, machine, drop, coin, bonus } =
+    machineConfig;
   const group = new THREE.Group();
   group.rotation.x = slopeRad;
 
@@ -119,6 +124,57 @@ export function createMachineMeshes(): MachineMeshes {
   // Dividers between tray and gutters.
   for (const x of [tray.halfWidth + divider.thickness / 2, -(tray.halfWidth + divider.thickness / 2)]) {
     box(group, brassMat, divider.thickness, trayHeight, trayFloorDepth, x, tray.floorY / 2, trayCenterZ);
+  }
+
+  // Gutter shields: an always-visible emitter strip with a translucent panel
+  // that rises when the shield bonus is active. Matches the disabled colliders
+  // in machine.ts, so the visual and physics gates occupy the same space.
+  const shieldMat = new THREE.MeshStandardMaterial({
+    color: 0x5cb8ff,
+    emissive: 0x5cb8ff,
+    emissiveIntensity: 0.7,
+    roughness: 0.18,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const shieldEmitterMat = new THREE.MeshStandardMaterial({
+    color: 0x0a2a3a,
+    emissive: 0x5cb8ff,
+    emissiveIntensity: 0,
+    roughness: 0.4,
+    metalness: 0.6,
+  });
+  const shieldPanels: THREE.Mesh[] = [];
+  const gateHeight = bonus.shield.gateHeight;
+  const gateX = tray.halfWidth + divider.thickness + gutter.width / 2;
+  const gateZ = halfDepth + 0.005;
+  for (const x of [gateX, -gateX]) {
+    box(
+      group,
+      shieldEmitterMat,
+      gutter.width + 0.016,
+      0.008,
+      0.03,
+      x,
+      0.004,
+      gateZ,
+      { castShadow: false, receiveShadow: false },
+    );
+
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(gutter.width, gateHeight, 0.006),
+      shieldMat,
+    );
+    panel.position.set(x, gateHeight / 2, gateZ);
+    panel.castShadow = false;
+    panel.receiveShadow = false;
+    panel.visible = false;
+    panel.name = 'shield-gate';
+    group.add(panel);
+    shieldPanels.push(panel);
   }
 
   // Plinth under the bed and a cabinet under the tray.
@@ -245,10 +301,28 @@ export function createMachineMeshes(): MachineMeshes {
     });
   };
 
+  const updateShield = (amount: number): void => {
+    const t = Math.max(0, Math.min(1, amount));
+    for (const panel of shieldPanels) {
+      panel.visible = t > 0.01;
+      panel.scale.y = Math.max(0.001, t);
+      panel.position.y = (gateHeight * t) / 2;
+    }
+    shieldMat.opacity = 0.2 + t * 0.4;
+    shieldEmitterMat.emissiveIntensity = t * 1.8;
+  };
+
+  const updateOverdrive = (amount: number): void => {
+    chromeMat.emissive.setHex(0xff8a3d);
+    chromeMat.emissiveIntensity = Math.max(0, Math.min(1, amount)) * 0.6;
+  };
+
   return {
     group,
     updatePusher,
     updateFeederSlot,
+    updateShield,
+    updateOverdrive,
     dispose(): void {
       const materials = new Set<THREE.Material>();
       group.traverse((object) => {

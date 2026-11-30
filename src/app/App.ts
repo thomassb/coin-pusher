@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { AudioManager } from '../audio/AudioManager';
-import { BONUS_META } from '../config/bonusMeta';
+import { BONUS_META, bonusColorHex } from '../config/bonusMeta';
 import { machineConfig } from '../config/machineConfig';
 import { AimOverlay } from '../render/AimOverlay';
 import { CoinRenderer } from '../render/CoinRenderer';
@@ -65,6 +65,8 @@ export class App {
   private cascade = 0;
   private cascadeUntil = 0;
   private shakeUntil = 0;
+  private shieldVisual = 0;
+  private overdriveVisual = 0;
   private running = false;
 
   constructor(
@@ -253,6 +255,19 @@ export class App {
 
     this.machine.updatePusher(faceZ);
     this.machine.updateFeederSlot(this.sim.nextSlot);
+    const effectEase = this.reducedMotion ? 1 : Math.min(1, frameDelta * 12);
+    const shieldTarget = this.sim.effects.has('shield') ? 1 : 0;
+    const overdriveTarget = this.sim.effects.has('overdrive') ? 1 : 0;
+    this.shieldVisual += (shieldTarget - this.shieldVisual) * effectEase;
+    this.overdriveVisual += (overdriveTarget - this.overdriveVisual) * effectEase;
+    if (Math.abs(this.shieldVisual - shieldTarget) < 0.002) {
+      this.shieldVisual = shieldTarget;
+    }
+    if (Math.abs(this.overdriveVisual - overdriveTarget) < 0.002) {
+      this.overdriveVisual = overdriveTarget;
+    }
+    this.machine.updateShield(this.shieldVisual);
+    this.machine.updateOverdrive(this.overdriveVisual);
     this.aimOverlay.update(this.slotPreviewX(), faceZ);
     this.coins.sync(this.sim.pool);
     this.aimOverlay.setPulse(nowMs / 1000);
@@ -315,7 +330,6 @@ export class App {
       (machineConfig.drop.z - machineConfig.coin.radius - fallTravel() - faceMinZ) /
       stroke;
     this.hud.update({
-      fps: this.fps,
       stepMs: stats.stepMs,
       bodies: stats.bodies,
       steps: stats.steps,
@@ -346,15 +360,27 @@ export class App {
         this.audio.bonus(event.kind);
         this.hud.showBonus(BONUS_META[event.kind].label);
         const point = localToWorld({ x: event.local.x, y: 0.02, z: event.local.z });
-        this.payoutBurst.play(new THREE.Vector3(point.x, point.y, point.z));
+        this.payoutBurst.play(new THREE.Vector3(point.x, point.y, point.z), {
+          color: bonusColorHex(event.kind),
+          count: 22,
+        });
         if (event.kind === 'quake' && !this.reducedMotion) {
           this.shakeUntil = nowMs + machineConfig.bonus.quake.shakeSec * 1000;
         }
         break;
       }
-      case 'split':
+      case 'split': {
         this.audio.click();
+        const point = localToWorld({ x: event.local.x, y: 0.02, z: event.local.z });
+        this.payoutBurst.play(new THREE.Vector3(point.x, point.y, point.z), {
+          color: bonusColorHex('split'),
+          count: 16,
+          life: 0.55,
+          size: 0.014,
+          speed: 0.7,
+        });
         break;
+      }
       default:
         break;
     }

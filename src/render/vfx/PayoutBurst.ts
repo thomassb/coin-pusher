@@ -8,7 +8,16 @@ interface Burst {
   readonly life: number;
 }
 
-/** Short additive spark burst when coins enter the tray. */
+export interface BurstOptions {
+  color?: number;
+  count?: number;
+  life?: number;
+  size?: number;
+  /** Multiplier for the initial spread; 1 matches the payout burst. */
+  speed?: number;
+}
+
+/** Short additive spark burst when coins enter the tray or a bonus fires. */
 export class PayoutBurst {
   private readonly bursts: Burst[] = [];
   private readonly scene: THREE.Scene;
@@ -17,8 +26,10 @@ export class PayoutBurst {
     this.scene = scene;
   }
 
-  play(origin: THREE.Vector3): void {
-    const count = 28;
+  play(origin: THREE.Vector3, options: BurstOptions = {}): void {
+    const count = options.count ?? 28;
+    const speed = options.speed ?? 1;
+    const life = options.life ?? 0.85;
     const positions = new Float32Array(count * 3);
     const velocities = new Float32Array(count * 3);
 
@@ -27,9 +38,9 @@ export class PayoutBurst {
       positions[i * 3 + 1] = origin.y + (Math.random() - 0.5) * 0.06;
       positions[i * 3 + 2] = origin.z + (Math.random() - 0.5) * 0.1;
 
-      velocities[i * 3] = (Math.random() - 0.5) * 0.65;
-      velocities[i * 3 + 1] = 0.5 + Math.random() * 0.85;
-      velocities[i * 3 + 2] = (Math.random() - 0.5) * 0.35;
+      velocities[i * 3] = (Math.random() - 0.5) * 0.65 * speed;
+      velocities[i * 3 + 1] = (0.5 + Math.random() * 0.85) * speed;
+      velocities[i * 3 + 2] = (Math.random() - 0.5) * 0.35 * speed;
     }
 
     const geometry = new THREE.BufferGeometry();
@@ -37,8 +48,8 @@ export class PayoutBurst {
     geometry.setAttribute('position', attribute);
 
     const material = new THREE.PointsMaterial({
-      color: 0xffd66b,
-      size: 0.018,
+      color: options.color ?? 0xffd66b,
+      size: options.size ?? 0.018,
       transparent: true,
       opacity: 0.95,
       depthWrite: false,
@@ -53,7 +64,7 @@ export class PayoutBurst {
       positions: attribute,
       velocities,
       age: 0,
-      life: 0.85,
+      life,
     });
   }
 
