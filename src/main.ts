@@ -23,7 +23,10 @@ async function boot(): Promise<void> {
   // never block boot and the restored wallet is in place for the setup pass.
   const saves = new SaveStore();
   const loaded = saves.load();
-  const sim = new Simulation({ profile: loaded.profile });
+  const sim = new Simulation({
+    profile: loaded.profile,
+    mode: loaded.profile.mode.selected,
+  });
   const app = new App(canvas, sim, hudRoot, saves, loaded);
   app.start();
 

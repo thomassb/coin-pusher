@@ -205,6 +205,69 @@ export class CoinPool {
     }
   }
 
+  /** Removes live coins inside a circular machine-local footprint. */
+  clearArea(x: number, z: number, radius: number): number {
+    let cleared = 0;
+    for (const coin of this.coins) {
+      if (coin.state !== 'live') continue;
+      const local = worldToLocal(coin.body.translation());
+      if (Math.hypot(local.x - x, local.z - z) > radius) continue;
+      this.despawn(coin.index);
+      cleared += 1;
+    }
+    return cleared;
+  }
+
+  /** Stacks normal coins on the bed; returns the placed instance indices. */
+  placeStack(count: number, x: number, z: number, gap: number): number[] {
+    const { coin } = machineConfig;
+    const indices: number[] = [];
+    for (let level = 0; level < count; level += 1) {
+      const index = this.free.pop();
+      if (index === undefined) break;
+      this.place(
+        index,
+        {
+          x,
+          y: coin.thickness / 2 + level * (coin.thickness + gap),
+          z,
+        },
+        false,
+      );
+      indices.push(index);
+    }
+    // High friction/damping and a short sleep keep the stack together until
+    // Simulation freezes it and later releases it into the pile.
+    for (const index of indices) {
+      const coin = this.coins[index];
+      coin.collider.setFriction(1.0);
+      coin.body.setAngularDamping(3);
+      coin.body.setLinearDamping(0.4);
+      coin.body.sleep();
+    }
+    return indices;
+  }
+
+  /** Holds a placed stack still until the pile reaches it. */
+  freezeStack(indices: readonly number[]): void {
+    for (const index of indices) {
+      const coin = this.coins[index];
+      if (coin.state !== 'live') continue;
+      coin.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+    }
+  }
+
+  /** Releases a frozen stack into the physics simulation. */
+  thawStack(indices: readonly number[]): void {
+    for (const index of indices) {
+      const coin = this.coins[index];
+      if (coin.state !== 'live') continue;
+      coin.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+      coin.body.setGravityScale(1, true);
+      coin.body.wakeUp();
+    }
+  }
+
   drop(aimX: number, simTime: number, options: DropOptions = {}): Coin | null {
     const { drop, coin } = machineConfig;
     const list = options.giant ? this.freeGiant : this.free;
@@ -417,7 +480,8 @@ export class CoinPool {
       const pastFront = local.z > halfDepth;
       const belowBed = local.y < -0.005;
       const onPusherTop =
-        local.y > pusher.height - 0.02 && local.z <= halfDepth;
+        local.y > pusher.height - 0.02 &&
+        local.z <= pusher.faceMinZ + pusher.stroke + 0.02;
       if (pastFront || belowBed || onPusherTop) {
         this.despawn(coin.index);
         cleared += 1;
@@ -563,12 +627,16 @@ export class CoinPool {
     coin.value = options.value ?? 1;
     coin.effectFired = false;
     coin.restTime = 0;
+    coin.body.setBodyType(RAPIER.RigidBodyType.Dynamic, false);
     coin.body.setTranslation(p, false);
     coin.body.setRotation(groupQuaternion, false);
     coin.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
     coin.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
     coin.body.setGravityScale(1, false);
     coin.collider.setEnabled(true);
+    coin.collider.setFriction(machineConfig.coin.friction);
+    coin.body.setAngularDamping(machineConfig.coin.angularDamping);
+    coin.body.setLinearDamping(machineConfig.coin.linearDamping);
     coin.state = 'live';
     coin.despawnTimer = 0;
     coin.ccdUntil = 0;

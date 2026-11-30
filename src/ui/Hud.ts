@@ -1,5 +1,6 @@
 import { BONUS_META } from '../config/bonusMeta';
 import { BONUS_KINDS, type EffectKind } from '../sim/bonus';
+import { MODE_LABELS, type GameMode, type ModeState } from '../sim/modes';
 
 export interface HudFrame {
   credits: number;
@@ -17,6 +18,7 @@ export interface HudFrame {
   phaseBar: boolean;
   phase: number;
   safeLimit: number;
+  mode: ModeState;
 }
 
 export interface HudHandlers {
@@ -28,6 +30,8 @@ export interface HudHandlers {
   onToggleSnapshot(): void;
   onTogglePhaseBar(): void;
   onClearSave(): void;
+  onSelectMode(mode: GameMode): void;
+  onReplayMode(): void;
 }
 
 function button(label: string, className: string, onClick: () => void): HTMLButtonElement {
@@ -76,6 +80,14 @@ export class Hud {
   private readonly phaseBarEl: HTMLElement;
   private readonly phaseSafe: HTMLElement;
   private readonly phaseMarker: HTMLElement;
+  private readonly modeCard: HTMLElement;
+  private readonly modeName: HTMLElement;
+  private readonly modeObjective: HTMLElement;
+  private readonly modeStatus: HTMLElement;
+  private readonly modeButtons = new Map<GameMode, HTMLButtonElement>();
+  private readonly banner: HTMLElement;
+  private readonly bannerTitle: HTMLElement;
+  private readonly bannerText: HTMLElement;
   private panelOpen = false;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private bonusTimer: ReturnType<typeof setTimeout> | null = null;
@@ -140,7 +152,17 @@ export class Hud {
     this.dropButton = button('DROP', 'hud__button hud__button--primary', handlers.onDrop);
     actions.append(this.dropButton);
 
-    bottom.append(actions);
+    this.modeCard = document.createElement('div');
+    this.modeCard.className = 'hud__mode';
+    this.modeName = document.createElement('span');
+    this.modeName.className = 'hud__mode-name';
+    this.modeObjective = document.createElement('span');
+    this.modeObjective.className = 'hud__mode-objective';
+    this.modeStatus = document.createElement('span');
+    this.modeStatus.className = 'hud__mode-status';
+    this.modeCard.append(this.modeName, this.modeObjective, this.modeStatus);
+
+    bottom.append(this.modeCard, actions);
 
     this.toast = document.createElement('div');
     this.toast.className = 'hud__toast';
@@ -205,6 +227,21 @@ export class Hud {
     }
     card.append(legendTitle, legend);
 
+    const modeTitle = document.createElement('h3');
+    modeTitle.textContent = 'Game mode';
+    const modePicker = document.createElement('div');
+    modePicker.className = 'hud__panel-actions';
+    for (const mode of ['classic', 'tower', 'target'] as const) {
+      const modeButton = button(
+        MODE_LABELS[mode].name.toUpperCase(),
+        'hud__button hud__button--ghost',
+        () => handlers.onSelectMode(mode),
+      );
+      this.modeButtons.set(mode, modeButton);
+      modePicker.append(modeButton);
+    }
+    card.append(modeTitle, modePicker);
+
     const settingsTitle = document.createElement('h3');
     settingsTitle.textContent = 'Settings';
     const panelActions = document.createElement('div');
@@ -243,7 +280,36 @@ export class Hud {
       if (event.target === this.panel) this.setHelp(false);
     });
 
-    root.append(top, this.toast, this.effects, this.bonus, this.phaseBarEl, this.panel, bottom);
+    this.banner = document.createElement('div');
+    this.banner.className = 'hud__banner';
+    this.banner.hidden = true;
+    const bannerCard = document.createElement('div');
+    bannerCard.className = 'hud__banner-card';
+    this.bannerTitle = document.createElement('h2');
+    this.bannerText = document.createElement('p');
+    const bannerActions = document.createElement('div');
+    bannerActions.className = 'hud__panel-actions';
+    bannerActions.append(
+      button('PLAY AGAIN', 'hud__button hud__button--primary', handlers.onReplayMode),
+      button(
+        'CLASSIC',
+        'hud__button hud__button--ghost',
+        () => handlers.onSelectMode('classic'),
+      ),
+    );
+    bannerCard.append(this.bannerTitle, this.bannerText, bannerActions);
+    this.banner.append(bannerCard);
+
+    root.append(
+      top,
+      this.toast,
+      this.effects,
+      this.bonus,
+      this.phaseBarEl,
+      this.banner,
+      this.panel,
+      bottom,
+    );
   }
 
   get helpOpen(): boolean {
@@ -300,7 +366,49 @@ export class Hud {
     this.phaseBarEl.classList.toggle('hud__phase--visible', frame.phaseBar);
     this.phaseSafe.style.width = `${Math.max(0, Math.min(1, frame.safeLimit)) * 100}%`;
     this.phaseMarker.style.left = `${Math.max(0, Math.min(1, frame.phase)) * 100}%`;
-    this.dropButton.disabled = !frame.canDrop;
+    this.dropButton.disabled = !frame.canDrop || frame.mode.phase !== 'playing';
+
+    const modeMeta = MODE_LABELS[frame.mode.kind];
+    this.modeName.textContent = modeMeta.name.toUpperCase();
+    this.modeObjective.textContent = modeMeta.objective;
+    this.modeCard.dataset.kind = frame.mode.kind;
+    this.modeCard.dataset.phase = frame.mode.phase;
+    if (frame.mode.phase === 'won') {
+      this.modeStatus.textContent = `WON +${frame.mode.reward} · ${frame.mode.dropsUsed} DROPS`;
+    } else if (frame.mode.phase === 'lost') {
+      this.modeStatus.textContent = `OUT OF DROPS · ${frame.mode.dropsUsed} USED`;
+    } else if (frame.mode.kind === 'classic' || frame.mode.dropsLimit === null) {
+      this.modeStatus.textContent = 'OPEN-ENDED';
+    } else {
+      const budget = `${frame.mode.dropsUsed} / ${frame.mode.dropsLimit} DROPS`;
+      if (frame.mode.kind === 'tower') {
+        this.modeStatus.textContent = `${budget} · ${Math.round(frame.mode.progress * 100)}%`;
+      } else {
+        this.modeStatus.textContent = `${budget} · ${
+          frame.mode.targetPicked ? 'TARGET LOCKED' : 'PICK A COIN'
+        }`;
+      }
+    }
+    for (const [mode, modeButton] of this.modeButtons) {
+      modeButton.classList.toggle('hud__button--active', mode === frame.mode.kind);
+    }
+
+    const showBanner =
+      frame.mode.kind !== 'classic' && frame.mode.phase !== 'playing';
+    this.banner.hidden = !showBanner;
+    if (showBanner) {
+      const won = frame.mode.phase === 'won';
+      this.bannerTitle.textContent = won
+        ? frame.mode.kind === 'tower'
+          ? 'Tower toppled'
+          : 'Target landed'
+        : frame.mode.kind === 'tower'
+          ? 'Tower stood'
+          : 'Target lost';
+      this.bannerText.textContent = won
+        ? `+${frame.mode.reward} credits · ${frame.mode.dropsUsed} drops used`
+        : `${frame.mode.dropsUsed} drops used · no reward`;
+    }
     const cascade = frame.cascade > 1 ? ` · CASCADE ×${frame.cascade}` : '';
     this.scoreLine.textContent = `${frame.won} won · ${frame.lost} lost · ${frame.bedCount} on bed${cascade}`;
 

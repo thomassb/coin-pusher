@@ -9,6 +9,7 @@ import { createStage } from '../render/Scene';
 import { PayoutBurst } from '../render/vfx/PayoutBurst';
 import { localToWorld, worldToLocal } from '../sim/layout';
 import type { SimEvent, Simulation } from '../sim/Simulation';
+import type { GameMode } from '../sim/modes';
 import { fallTravel } from '../sim/timing';
 import { SAVE_VERSION, type SaveProfile } from '../save/profile';
 import type { SaveLoadResult, SaveStore } from '../save/SaveStore';
@@ -36,7 +37,8 @@ export class App {
   private readonly audio: AudioManager;
   private readonly saves: SaveStore;
   private readonly settings: SaveProfile['settings'];
-  private readonly mode: SaveProfile['mode'];
+  private mode: SaveProfile['mode']['selected'];
+  private readonly modeRecords: SaveProfile['mode']['records'];
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly canvas: HTMLCanvasElement;
   private readonly viewTarget = new THREE.Vector3(...machineConfig.camera.target);
@@ -53,6 +55,7 @@ export class App {
   private qualityLevel = 0;
   private runningMs = 0;
   private touchStart: (TapStart & { id: number }) | null = null;
+  private suppressTap = false;
   private frameId = 0;
   private lastFrameMs: number | null = null;
   private fps = 60;
@@ -80,7 +83,11 @@ export class App {
     this.sim = sim;
     this.saves = saves;
     this.settings = { ...loaded.profile.settings };
-    this.mode = loaded.profile.mode;
+    this.mode = loaded.profile.mode.selected;
+    this.modeRecords = {
+      tower: { ...loaded.profile.mode.records.tower },
+      target: { ...loaded.profile.mode.records.target },
+    };
     this.audio = new AudioManager({
       muted: this.settings.muted,
       onMutedChange: (muted) => {
@@ -158,8 +165,12 @@ export class App {
       onToggleSnapshot: () => this.toggleSnapshot(),
       onTogglePhaseBar: () => this.togglePhaseBar(),
       onClearSave: () => this.clearSave(),
+      onSelectMode: (mode) => this.selectMode(mode),
+      onReplayMode: () => this.replayMode(),
     });
 
+    this.coins.setTarget(this.sim.modeState.targetIndex);
+    this.machine.setTowerBase(this.sim.mode === 'tower');
     this.lastWon = this.sim.won;
     this.showSaveNotice(loaded);
 
@@ -322,6 +333,37 @@ export class App {
     this.refreshHud();
   }
 
+  private selectMode(mode: GameMode): void {
+    this.audio.unlock();
+    this.audio.click();
+    this.mode = mode;
+    this.sim.setMode(mode);
+    this.afterRoundReset();
+    this.scheduleSave();
+    this.refreshHud();
+  }
+
+  private replayMode(): void {
+    this.audio.unlock();
+    this.audio.click();
+    this.sim.replay();
+    this.afterRoundReset();
+    this.scheduleSave();
+    this.refreshHud();
+  }
+
+  private afterRoundReset(): void {
+    this.lastWon = this.sim.won;
+    this.cascade = 0;
+    this.cascadeUntil = 0;
+    this.snapshotElapsedMs = 0;
+    this.coins.setTarget(this.sim.modeState.targetIndex);
+    this.machine.setTowerBase(this.mode === 'tower');
+    this.aimOverlay.update(this.slotPreviewX(), this.sim.faceZ);
+    this.machine.updatePusher(this.sim.faceZ);
+    this.machine.updateFeederSlot(this.sim.nextSlot);
+  }
+
   private refreshHud(): void {
     const stats = this.sim.stats;
     const { faceMinZ, stroke } = machineConfig.pusher;
@@ -344,6 +386,7 @@ export class App {
       phaseBar: this.settings.phaseBar,
       phase,
       safeLimit,
+      mode: this.sim.modeState,
     });
   }
 
@@ -374,6 +417,31 @@ export class App {
         });
         break;
       }
+      case 'mode-target': {
+        this.coins.setTarget(event.index);
+        this.audio.click();
+        this.hud.showToast('Target locked — land that coin in the tray.');
+        break;
+      }
+      case 'mode-won': {
+        if (event.mode !== 'classic') {
+          const record = this.modeRecords[event.mode];
+          record.wins += 1;
+          const drops = this.sim.modeState.dropsUsed;
+          record.bestDrops =
+            record.bestDrops === null ? drops : Math.min(record.bestDrops, drops);
+        }
+        this.audio.payout(4);
+        this.scheduleSave();
+        this.refreshHud();
+        break;
+      }
+      case 'mode-lost': {
+        this.audio.click();
+        this.scheduleSave();
+        this.refreshHud();
+        break;
+      }
       default:
         break;
     }
@@ -397,7 +465,7 @@ export class App {
       version: SAVE_VERSION,
       ...this.sim.exportProfile(this.settings.snapshot),
       settings: { ...this.settings },
-      mode: this.mode,
+      mode: { selected: this.mode, records: this.modeRecords },
     });
   }
 
@@ -426,6 +494,9 @@ export class App {
   private clearSave(): void {
     this.sim.resetProfile();
     this.saves.clear();
+    this.mode = 'classic';
+    this.modeRecords.tower = { wins: 0, bestDrops: null };
+    this.modeRecords.target = { wins: 0, bestDrops: null };
     this.settings.muted = false;
     this.settings.phaseBar = false;
     this.settings.snapshot = true;
@@ -434,6 +505,8 @@ export class App {
     this.cascade = 0;
     this.cascadeUntil = 0;
     this.snapshotElapsedMs = 0;
+    this.coins.setTarget(null);
+    this.machine.setTowerBase(false);
     this.aimOverlay.update(this.slotPreviewX(), this.sim.faceZ);
     this.machine.updatePusher(this.sim.faceZ);
     this.machine.updateFeederSlot(this.sim.nextSlot);
@@ -479,6 +552,32 @@ export class App {
     this.aimOverlay.update(this.aimX, this.sim.faceZ);
   }
 
+  private tryPickTarget(event: PointerEvent): boolean {
+    const mode = this.sim.modeState;
+    if (
+      mode.kind !== 'target' ||
+      mode.phase !== 'playing' ||
+      mode.targetPicked
+    ) {
+      return false;
+    }
+    const rect = this.canvas.getBoundingClientRect();
+    this.aimPointer.set(
+      ((event.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1,
+      -(((event.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1),
+    );
+    this.aimRaycaster.setFromCamera(this.aimPointer, this.camera);
+    const hits = this.aimRaycaster.intersectObject(this.coins.mesh, false);
+    for (const hit of hits) {
+      if (hit.instanceId === undefined) continue;
+      if (this.sim.chooseTarget(hit.instanceId)) {
+        this.audio.click();
+        return true;
+      }
+    }
+    return false;
+  }
+
   private readonly onPointerMove = (event: PointerEvent): void => {
     if (!this.aimMode) return;
     this.updateAim(event);
@@ -486,6 +585,11 @@ export class App {
 
   private readonly onPointerDown = (event: PointerEvent): void => {
     this.audio.unlock();
+    if (this.tryPickTarget(event)) {
+      this.suppressTap = true;
+      return;
+    }
+    this.suppressTap = false;
     if (this.aimMode) this.updateAim(event);
     if (event.pointerType === 'mouse') {
       this.tryDrop();
@@ -503,6 +607,9 @@ export class App {
   private readonly onPointerUp = (event: PointerEvent): void => {
     const start = this.touchStart;
     this.touchStart = null;
+    const suppress = this.suppressTap;
+    this.suppressTap = false;
+    if (suppress) return;
     if (!start || start.id !== event.pointerId) return;
     if (!isTap(start, event.clientX, event.clientY, performance.now())) return;
     if (this.tryDrop() && 'vibrate' in navigator) navigator.vibrate(8);
@@ -510,6 +617,7 @@ export class App {
 
   private readonly onPointerCancel = (): void => {
     this.touchStart = null;
+    this.suppressTap = false;
   };
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {

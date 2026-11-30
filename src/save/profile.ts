@@ -28,7 +28,7 @@ export interface ModeRecord {
 }
 
 export interface SaveMode {
-  selected: 'classic';
+  selected: 'classic' | 'tower' | 'target';
   records: { tower: ModeRecord; target: ModeRecord };
 }
 
@@ -103,8 +103,10 @@ function mode(value: unknown): SaveMode {
   const records =
     typeof fields.records === 'object' && fields.records !== null ? fields.records : {};
   const recordFields = records as Record<string, unknown>;
+  const selected = fields.selected;
   return {
-    selected: 'classic',
+    selected:
+      selected === 'tower' || selected === 'target' ? selected : 'classic',
     records: {
       tower: record(recordFields.tower),
       target: record(recordFields.target),

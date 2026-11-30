@@ -5,8 +5,10 @@ import type { BonusKind, CoinKind } from '../sim/bonus';
 import type { CoinPool } from '../sim/coinPool';
 
 const NORMAL_COLOR = 0xd7a94a;
+const TARGET_COLOR = 0xfff1a8;
 
-function colorFor(kind: CoinKind | 'giant' | 'hidden'): number {
+function colorFor(kind: CoinKind | 'giant' | 'hidden' | 'target'): number {
+  if (kind === 'target') return TARGET_COLOR;
   if (kind === 'normal' || kind === 'hidden') return NORMAL_COLOR;
   if (kind === 'giant') return bonusColorHex('giant');
   return bonusColorHex(kind);
@@ -45,6 +47,7 @@ export class CoinRenderer {
   private readonly scale = new THREE.Vector3();
   private readonly color = new THREE.Color();
   private readonly looks = new Map<number, string>();
+  private targetIndex: number | null = null;
   private readonly glyphs: THREE.Sprite[] = [];
   private readonly glyphMaterials = new Map<BonusKind, THREE.SpriteMaterial>();
   private readonly glyphTextures: THREE.Texture[] = [];
@@ -76,6 +79,11 @@ export class CoinRenderer {
     this.sync(pool);
   }
 
+  /** Tints the Target-mode coin; pass null to clear. */
+  setTarget(index: number | null): void {
+    this.targetIndex = index;
+  }
+
   sync(pool: CoinPool): void {
     let colorsChanged = false;
     let glyphIndex = 0;
@@ -96,9 +104,11 @@ export class CoinRenderer {
       const look =
         coin.state === 'hidden'
           ? 'hidden'
-          : coin.size === 'giant'
-            ? 'giant'
-            : coin.kind;
+          : coin.index === this.targetIndex
+            ? 'target'
+            : coin.size === 'giant'
+              ? 'giant'
+              : coin.kind;
       if (this.looks.get(coin.index) !== look) {
         this.looks.set(coin.index, look);
         this.color.setHex(colorFor(look));

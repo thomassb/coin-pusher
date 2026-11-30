@@ -209,7 +209,7 @@ describe('SaveStore', () => {
         session: { won: -3, lost: 'x', dropped: Number.NaN, creditsWon: 1.9 },
         lifetime: { bestSessionWon: -1 },
         settings: { muted: 'yes', snapshot: false },
-        mode: { selected: 'tower' },
+        mode: { selected: 'casino' },
         bonus: { pity: -1, tripleDrops: 2.7 },
         unexpected: { nested: true },
       },
@@ -226,6 +226,8 @@ describe('SaveStore', () => {
     expect(parsed!.profile.settings.muted).toBe(false);
     expect(parsed!.profile.settings.snapshot).toBe(false);
     expect(parsed!.profile.mode.selected).toBe('classic');
+    expect(parsed!.profile.mode.records.tower.wins).toBe(0);
+    expect(parsed!.profile.mode.records.target.bestDrops).toBeNull();
     expect(parsed!.profile.bonus.pity).toBe(0);
     expect(parsed!.profile.bonus.tripleDrops).toBe(2);
   });
@@ -290,6 +292,27 @@ describe('SaveStore', () => {
       blocked.flush();
     }).not.toThrow();
     expect(blocked.load().persistent).toBe(false);
+  });
+
+  it('restores the selected mode and its records', () => {
+    const parsed = parseProfile(
+      {
+        version: SAVE_VERSION,
+        mode: {
+          selected: 'target',
+          records: {
+            tower: { wins: 2, bestDrops: 14 },
+            target: { wins: 3, bestDrops: 9 },
+          },
+        },
+      },
+      1,
+    );
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.profile.mode.selected).toBe('target');
+    expect(parsed!.profile.mode.records.tower).toEqual({ wins: 2, bestDrops: 14 });
+    expect(parsed!.profile.mode.records.target).toEqual({ wins: 3, bestDrops: 9 });
   });
 
   it('clears the document and the legacy key', () => {

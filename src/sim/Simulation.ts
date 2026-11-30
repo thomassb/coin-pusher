@@ -12,6 +12,12 @@ import { CoinPool } from './coinPool';
 import { localToWorld, worldToLocal, type Vec3 } from './layout';
 import { buildMachine, type MachineBodies } from './machine';
 import {
+  modeConfig,
+  type GameMode,
+  type ModePhase,
+  type ModeState,
+} from './modes';
+import {
   faceZFromPhase,
   pusherCenterFromPhase,
 } from './pusher';
@@ -34,7 +40,10 @@ export interface ActiveEffect {
 export type SimEvent =
   | { type: 'bonus-won'; kind: BonusKind; local: Vec3; value: number }
   | { type: 'split'; local: Vec3 }
-  | { type: 'effect-ended'; kind: EffectKind };
+  | { type: 'effect-ended'; kind: EffectKind }
+  | { type: 'mode-won'; mode: GameMode; reward: number }
+  | { type: 'mode-lost'; mode: GameMode }
+  | { type: 'mode-target'; index: number; local: Vec3 };
 
 export interface SimulationStats {
   bodies: number;
@@ -65,6 +74,7 @@ export interface SimulationOptions {
   profile?: SimulationProfile;
   /** Override `machineConfig.bonus.enabled`, e.g. for a baseline soak. */
   bonus?: boolean;
+  mode?: GameMode;
 }
 
 /**
@@ -88,6 +98,20 @@ export class Simulation {
   tripleDrops = 0;
 
   private readonly bonusEnabled: boolean;
+  private currentMode: GameMode;
+  private modePhase: ModePhase = 'playing';
+  private modeDrops = 0;
+  private modeReward = 0;
+  private modeElapsed = 0;
+  private modeGrace = 0;
+  private towerCoins: number[] = [];
+  private towerStartTop = 1;
+  private towerStartCount = 0;
+  private towerTop = 1;
+  private towerReleased = false;
+  private targetIndex: number | null = null;
+  private targetPicked = false;
+  private targetRescueUsed = false;
   private simTime = 0;
   private settleRemaining: number;
   private lastDropTime = Number.NEGATIVE_INFINITY;
@@ -105,6 +129,7 @@ export class Simulation {
   constructor(options: SimulationOptions = {}) {
     this.fixedStep = machineConfig.step;
     this.bonusEnabled = options.bonus ?? machineConfig.bonus.enabled;
+    this.currentMode = options.mode ?? 'classic';
     this.world = new RAPIER.World({ x: 0, y: machineConfig.gravity, z: 0 });
     this.world.timestep = this.fixedStep;
     this.world.integrationParameters.numSolverIterations = 8;
@@ -121,7 +146,11 @@ export class Simulation {
     this.resetFeeder(options.seed ?? 1);
 
     if (options.prefill !== false) {
-      if (profile?.machine && this.restoreSnapshot(profile.machine)) {
+      if (
+        this.currentMode === 'classic' &&
+        profile?.machine &&
+        this.restoreSnapshot(profile.machine)
+      ) {
         // A valid saved pile replaces the fresh setup and its operator coins.
       } else {
         this.pool.prefill(options.seed ?? 1);
@@ -275,6 +304,301 @@ export class Simulation {
       this.creditsWon = session.creditsWon;
       this.creditsSpent = session.creditsSpent;
     }
+
+    this.resetModeState();
+    this.setupMode();
+  }
+
+  get mode(): GameMode {
+    return this.currentMode;
+  }
+
+  get modeState(): ModeState {
+    const limit =
+      this.currentMode === 'classic' ? null : modeConfig[this.currentMode].dropLimit;
+    return {
+      kind: this.currentMode,
+      phase: this.modePhase,
+      dropsUsed: this.modeDrops,
+      dropsLimit: limit,
+      reward: this.modeReward,
+      progress:
+        this.currentMode === 'tower'
+          ? Math.max(0, Math.min(1, this.towerTop / this.towerStartTop))
+          : 1,
+      towerStartCount: this.towerStartCount,
+      towerLive: this.towerCoins.filter(
+        (index) => this.pool.coins[index].state === 'live',
+      ).length,
+      targetIndex: this.targetIndex,
+      targetPicked: this.targetPicked,
+      rescueUsed: this.targetRescueUsed,
+    };
+  }
+
+  /** Mode switch: rebuild the bed and start a fresh round, keeping the wallet. */
+  setMode(mode: GameMode): void {
+    if (mode === this.currentMode && this.modePhase === 'playing') return;
+    this.currentMode = mode;
+    this.pool.reset();
+    this.runSetup({ resetSession: true, resetWallet: false });
+    this.resetFeeder(1);
+  }
+
+  /** PLAY AGAIN: same mode, fresh bed, wallet untouched. */
+  replay(): void {
+    this.pool.reset();
+    this.runSetup({ resetSession: true, resetWallet: false });
+    this.resetFeeder(1);
+  }
+
+  private resetModeState(): void {
+    this.modePhase = 'playing';
+    this.modeDrops = 0;
+    this.modeReward = 0;
+    this.modeElapsed = 0;
+    this.modeGrace = 0;
+    this.towerCoins = [];
+    this.towerStartTop = 1;
+    this.towerStartCount = 0;
+    this.towerTop = 1;
+    this.towerReleased = false;
+    this.targetIndex = null;
+    this.targetPicked = false;
+    this.targetRescueUsed = false;
+  }
+
+  private setupMode(): void {
+    if (this.currentMode === 'tower') this.setupTower();
+  }
+
+  private settleMode(seconds: number): void {
+    this.settleRemaining = seconds;
+    this.setup = true;
+    const steps = Math.ceil(seconds / this.fixedStep);
+    for (let i = 0; i < steps; i += 1) this.step(this.fixedStep);
+    this.setup = false;
+    this.settleRemaining = 0;
+    this.simTime = 0;
+    this.lastDropTime = Number.NEGATIVE_INFINITY;
+    this.phase = 0;
+    this.resetPusherBody();
+  }
+
+  private setupTower(): void {
+    const cfg = modeConfig.tower;
+    for (const count of cfg.startCoins) {
+      this.pool.clearArea(cfg.base.x, cfg.base.z, cfg.base.radius);
+      const placed = this.pool.placeStack(
+        count,
+        cfg.base.x,
+        cfg.base.z,
+        cfg.coinGap,
+      );
+      this.pool.freezeStack(placed);
+      this.settleMode(cfg.settleSec);
+      this.pool.clearOffBed();
+      const live = placed.filter((index) => this.pool.coins[index].state === 'live');
+      const top = this.towerTopFor(live);
+      const tilted = this.towerTilted(live);
+      const expected = count * machineConfig.coin.thickness;
+      const stable =
+        live.length >= 8 && top >= expected * 0.6 && tilted < live.length / 2;
+      if (stable) {
+        this.towerCoins = live;
+        break;
+      }
+      this.towerCoins = live;
+    }
+
+    this.towerStartCount = this.towerCoins.length;
+    this.towerTop = this.towerHeight();
+    this.towerStartTop = Math.max(this.towerTop, 0.001);
+    this.modeElapsed = 0;
+  }
+
+  private towerHeight(): number {
+    return this.towerTopFor(this.towerCoins);
+  }
+
+  private towerTopFor(indices: readonly number[]): number {
+    let top = -Infinity;
+    for (const index of indices) {
+      const coin = this.pool.coins[index];
+      if (coin.state !== 'live') continue;
+      top = Math.max(top, worldToLocal(coin.body.translation()).y);
+    }
+    return Number.isFinite(top) ? top : 0;
+  }
+
+  private towerTilted(indices: readonly number[]): number {
+    let tilted = 0;
+    for (const index of indices) {
+      const coin = this.pool.coins[index];
+      if (coin.state !== 'live') continue;
+      const q = coin.body.rotation();
+      const upY = 1 - 2 * (q.x * q.x + q.z * q.z);
+      if (Math.abs(upY) < modeConfig.tower.tiltCos) tilted += 1;
+    }
+    return tilted;
+  }
+
+  private evaluateTower(deltaSeconds: number): void {
+    if (
+      this.currentMode !== 'tower' ||
+      this.modePhase !== 'playing' ||
+      this.modeDrops === 0
+    ) {
+      return;
+    }
+
+    if (!this.towerReleased) {
+      const { base } = modeConfig.tower;
+      for (const coin of this.pool.coins) {
+        if (coin.state !== 'live' || this.towerCoins.includes(coin.index)) continue;
+        const local = worldToLocal(coin.body.translation());
+        const distance = Math.hypot(local.x - base.x, local.z - base.z);
+        if (distance > base.radius + 0.08) continue;
+        const v = coin.body.linvel();
+        if (v.x * v.x + v.y * v.y + v.z * v.z < 0.0004) continue;
+        this.pool.thawStack(this.towerCoins);
+        this.towerReleased = true;
+        break;
+      }
+      if (!this.towerReleased) {
+        this.updateBudget(deltaSeconds);
+        return;
+      }
+    }
+
+    let live = 0;
+    for (const index of this.towerCoins) {
+      if (this.pool.coins[index].state === 'live') live += 1;
+    }
+    const tilted = this.towerTilted(this.towerCoins);
+
+    this.towerTop = this.towerHeight();
+    const halfCount = Math.ceil(this.towerStartCount / 2);
+    const toppled =
+      live === 0 ||
+      live < halfCount ||
+      tilted >= halfCount ||
+      this.towerTop < this.towerStartTop * modeConfig.tower.heightFraction;
+    if (toppled) {
+      this.finishMode('won');
+      return;
+    }
+
+    this.updateBudget(deltaSeconds);
+  }
+
+  private evaluateTarget(
+    wonCoins: ReadonlyArray<{ index: number }>,
+    deltaSeconds: number,
+  ): void {
+    if (this.currentMode !== 'target' || this.modePhase !== 'playing') return;
+
+    if (!this.targetPicked) {
+      this.modeElapsed += deltaSeconds;
+      if (this.modeElapsed >= modeConfig.target.autoPickSec) this.pickTarget();
+    } else if (
+      this.targetIndex !== null &&
+      !this.targetRescueUsed &&
+      this.modeDrops >= modeConfig.target.rescueAfterDrops
+    ) {
+      const coin = this.pool.coins[this.targetIndex];
+      if (coin.state === 'live') {
+        this.targetRescueUsed = true;
+        this.pickTarget(this.targetIndex);
+      }
+    }
+
+    if (this.targetIndex === null) return;
+    if (wonCoins.some((coin) => coin.index === this.targetIndex)) {
+      this.finishMode('won');
+      return;
+    }
+    const target = this.pool.coins[this.targetIndex];
+    if (target.state === 'lost' || target.state === 'hidden') {
+      this.finishMode('lost');
+      return;
+    }
+
+    this.updateBudget(deltaSeconds);
+  }
+
+  private updateBudget(deltaSeconds: number): void {
+    const limit =
+      this.currentMode === 'classic' ? null : modeConfig[this.currentMode].dropLimit;
+    if (limit === null || this.modeDrops < limit) return;
+    if (this.modeGrace <= 0) {
+      this.modeGrace = modeConfig[this.currentMode === 'tower' ? 'tower' : 'target']
+        .finalDropGraceSec;
+      return;
+    }
+    this.modeGrace = Math.max(0, this.modeGrace - deltaSeconds);
+    if (this.modeGrace <= 0) this.finishMode('lost');
+  }
+
+  private finishMode(phase: 'won' | 'lost'): void {
+    if (this.modePhase !== 'playing' || this.currentMode === 'classic') return;
+    this.modePhase = phase;
+    if (phase === 'won') {
+      const reward =
+        this.currentMode === 'tower'
+          ? modeConfig.tower.reward
+          : modeConfig.target.reward;
+      this.modeReward = reward;
+      this.credits += reward;
+      this.events.push({ type: 'mode-won', mode: this.currentMode, reward });
+      return;
+    }
+    this.events.push({ type: 'mode-lost', mode: this.currentMode });
+  }
+
+  private pickTarget(exclude?: number): boolean {
+    if (this.currentMode !== 'target' || this.modePhase !== 'playing') return false;
+    let best = -1;
+    let bestScore = -Infinity;
+    for (const coin of this.pool.coins) {
+      if (coin.state !== 'live' || coin.kind !== 'normal' || coin.size !== 'normal') {
+        continue;
+      }
+      if (coin.index === exclude) continue;
+      const local = worldToLocal(coin.body.translation());
+      if (local.z < modeConfig.target.minPickZ) continue;
+      const score = local.z * 2 + local.y;
+      if (score > bestScore) {
+        bestScore = score;
+        best = coin.index;
+      }
+    }
+    if (best < 0) return false;
+    this.targetIndex = best;
+    this.targetPicked = true;
+    this.events.push({
+      type: 'mode-target',
+      index: best,
+      local: worldToLocal(this.pool.coins[best].body.translation()),
+    });
+    return true;
+  }
+
+  /** Desktop/touch pick: only a live normal coin can become the target. */
+  chooseTarget(index: number): boolean {
+    if (this.currentMode !== 'target' || this.modePhase !== 'playing') return false;
+    const coin = this.pool.coins[index];
+    if (!coin || coin.state !== 'live' || coin.kind !== 'normal' || coin.size !== 'normal') {
+      return false;
+    }
+    this.targetIndex = index;
+    this.targetPicked = true;
+    this.events.push({
+      type: 'mode-target',
+      index,
+      local: worldToLocal(coin.body.translation()),
+    });
+    return true;
   }
 
   step(deltaSeconds: number = this.fixedStep): void {
@@ -328,6 +652,11 @@ export class Simulation {
     }
     for (const local of score.splitEvents) {
       this.events.push({ type: 'split', local });
+    }
+
+    if (this.currentMode === 'tower') this.evaluateTower(deltaSeconds);
+    else if (this.currentMode === 'target') {
+      this.evaluateTarget(score.wonCoins, deltaSeconds);
     }
 
     const elapsedMs = performance.now() - startMs;
@@ -469,6 +798,7 @@ export class Simulation {
   }
 
   drop(aimX?: number): boolean {
+    if (this.modePhase !== 'playing') return false;
     if (this.credits < machineConfig.credits.dropCost) return false;
     if (this.simTime - this.lastDropTime < machineConfig.drop.cooldownSec) return false;
 
@@ -537,6 +867,9 @@ export class Simulation {
     this.lifetime.dropped += physicalCoins;
     this.lifetime.creditsSpent += machineConfig.credits.dropCost;
     this.lastDropTime = this.simTime;
+    if (this.modePhase === 'playing' && this.currentMode !== 'classic') {
+      this.modeDrops += 1;
+    }
   }
 
   insertCoin(): void {
@@ -551,6 +884,7 @@ export class Simulation {
 
   /** CLEAR SAVE: wallet, stats, pity and banked charges return to defaults. */
   resetProfile(): void {
+    this.currentMode = 'classic';
     this.credits = machineConfig.credits.start;
     this.pity = 0;
     this.tripleDrops = 0;

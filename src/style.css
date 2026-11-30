@@ -134,6 +134,97 @@ body {
   gap: 8px;
 }
 
+.hud__mode {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 150px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  backdrop-filter: blur(6px);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.hud__mode-name {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.hud__mode-objective {
+  color: var(--ink);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.hud__mode-status {
+  color: var(--muted);
+  font: 11px/1.4 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud__mode[data-phase='won'] {
+  border-color: rgba(242, 193, 78, 0.65);
+}
+
+.hud__mode[data-phase='lost'] {
+  border-color: rgba(255, 120, 120, 0.45);
+}
+
+.hud__button--active {
+  color: #7fe8ff;
+  border-color: rgba(127, 232, 255, 0.6);
+}
+
+.hud__banner {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(4, 8, 13, 0.5);
+  backdrop-filter: blur(3px);
+  pointer-events: auto;
+}
+
+.hud__banner[hidden] {
+  display: none;
+}
+
+.hud__banner-card {
+  width: min(430px, 92vw);
+  padding: 22px 20px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(10, 18, 28, 0.97);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+
+.hud__banner-card h2 {
+  margin: 0 0 6px;
+  color: var(--accent);
+  font-size: 18px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.hud__banner-card p {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.hud__banner-card .hud__panel-actions {
+  justify-content: center;
+}
+
 .hud__button {
   pointer-events: auto;
   min-height: 38px;
@@ -484,6 +575,12 @@ body {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
+    width: 100%;
+    max-width: 480px;
+    align-self: center;
+  }
+
+  .hud__mode {
     width: 100%;
     max-width: 480px;
     align-self: center;

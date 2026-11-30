@@ -237,7 +237,7 @@ lifetime stats, settings and banked bonus charges survive a mode switch.
 | Mode | Setup | Objective | Ends when |
 |---|---|---|---|
 | **Classic** | normal prefill + setup pass | play the open-ended machine; every tray coin pays | never |
-| **Tower** | lighter 160-coin pile plus a 10-coin tower at `x = 0, z = +0.15` on a cleared 0.16 m radius | knock the tower down: its stack height falls to ≤ 50% of the starting height, or half its coins tilt past 50° | toppled (100-credit jackpot) or 30 paid drops |
+| **Tower** | lighter pile plus a 10-coin tower at `x = 0, z = +0.22` on a cleared 0.2 m radius | knock the tower down: its stack height falls to ≤ 50% of the starting height, or half its coins tilt past 50° | toppled (100-credit jackpot) or 30 paid drops |
 | **Target Coin** | normal setup; the player marks a visible coin, or one is auto-picked after 5 s | get that exact coin into the paying tray | target won (50-credit reward) or target lost / 20 paid drops |
 
 Mode rules:
@@ -1062,13 +1062,16 @@ name each bonus without the legend and describe the effects as "special, not ran
 
 ### M8 — Game modes · ~2–2.5 days
 
-- `sim/modes/` interface plus Classic, Tower and Target Coin; optional coin tags; mode selection
-  rebuilds the bed and starts a fresh round without touching the wallet.
-- Tower: cleared base, 10-coin stack with 9/8 fallback, 0.6 s scoring-off settle, height/tilt
-  topple test, one-shot 100-credit jackpot, 30-paid-drop budget.
-- Target: player pick through the coin-instance raycast with 5 s auto-pick, exact-coin win/loss,
-  one-shot rescue, 20-paid-drop budget, 50-credit reward; bonus and giant coins cannot be
-  targets.
+- Core implemented: `sim/modes.ts` plus Classic, Tower and Target Coin; the mode picker lives in
+  the help panel, a bottom card shows objective/budget, and the win/lose banner offers PLAY
+  AGAIN/CLASSIC. Mode selection rebuilds the bed and starts a fresh round without touching the
+  wallet; selected mode and Tower/Target win records are saved, and CLEAR SAVE returns to Classic.
+- Tower (implemented): 10/9/8 stack on a marked base, held fixed until a moving coin reaches it,
+  then released into physics; 30 paid drops, 100-credit jackpot, height/tilt topple test.
+- Target (implemented): auto-pick after 5 s or click/tap a live normal coin, 20 paid drops,
+  50-credit reward, one rescue at 10 drops, gutter loss, bonus/giant coins excluded.
+- Still to come: target beacon and screen-edge arrow, Tower crown marker, mode-specific soaks,
+  persisted mid-round state and reward idempotence across reload.
 - UI/VFX: mode card and picker, objective/budget line, tower base ring and crown marker, target
   beacon and screen-edge arrow, win/lose banner with PLAY AGAIN/CLASSIC; portrait and reduced
   motion included.

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { machineConfig } from '../config/machineConfig';
+import { modeConfig } from '../sim/modes';
 import { slopeRad } from '../sim/layout';
 import { pusherHullPoints } from '../sim/pusher';
 
@@ -12,6 +13,8 @@ export interface MachineMeshes {
   updateShield(amount: number): void;
   /** 0 = chrome pusher, 1 = overdrive glow. */
   updateOverdrive(amount: number): void;
+  /** Tower mode base ring. */
+  setTowerBase(visible: boolean): void;
   dispose(): void;
 }
 
@@ -177,6 +180,29 @@ export function createMachineMeshes(): MachineMeshes {
     shieldPanels.push(panel);
   }
 
+  // Tower mode: a brass ring marks the cleared base.
+  const towerMat = new THREE.MeshStandardMaterial({
+    color: 0xf2c14e,
+    emissive: 0xf2c14e,
+    emissiveIntensity: 0.6,
+    roughness: 0.3,
+    metalness: 0.7,
+  });
+  const towerBase = new THREE.Mesh(
+    new THREE.TorusGeometry(modeConfig.tower.base.radius, 0.004, 8, 48),
+    towerMat,
+  );
+  towerBase.rotation.x = -Math.PI / 2;
+  towerBase.position.set(
+    modeConfig.tower.base.x,
+    0.003,
+    modeConfig.tower.base.z,
+  );
+  towerBase.visible = false;
+  towerBase.castShadow = false;
+  towerBase.receiveShadow = false;
+  group.add(towerBase);
+
   // Plinth under the bed and a cabinet under the tray.
   box(group, darkMat, bed.width + wall.thickness * 2 + 0.04, machine.baseHeight, bed.depth + wall.thickness * 2 + 0.04, 0, -bed.thickness - machine.baseHeight / 2, 0);
   box(group, darkMat, bed.width + wall.thickness * 2 + 0.02, machine.baseHeight, trayFloorDepth + 0.06, 0, tray.floorY - machine.baseHeight / 2, trayCenterZ);
@@ -317,12 +343,17 @@ export function createMachineMeshes(): MachineMeshes {
     chromeMat.emissiveIntensity = Math.max(0, Math.min(1, amount)) * 0.6;
   };
 
+  const setTowerBase = (visible: boolean): void => {
+    towerBase.visible = visible;
+  };
+
   return {
     group,
     updatePusher,
     updateFeederSlot,
     updateShield,
     updateOverdrive,
+    setTowerBase,
     dispose(): void {
       const materials = new Set<THREE.Material>();
       group.traverse((object) => {

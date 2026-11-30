@@ -76,7 +76,17 @@ to `main` (and on manual `workflow_dispatch`). One-time setup in the repository:
   0.5 s scoring-off settle. Snapshots are written every 5 s and on hide/page-hide; invalid coins
   are dropped, an oversized snapshot falls back to profile-only, and timed effects end on load
   while pity and banked triples persist.
-  DROP is disabled when the wallet cannot cover the next coin.
+  DROP is disabled when the wallet cannot cover the next coin or the round is over.
+- Game modes (M8 core): Classic plus Tower and Target Coin. The mode picker lives in the help
+  panel, a bottom mode card shows the objective/budget, and a centred banner offers PLAY AGAIN
+  and CLASSIC after a win/loss.
+  - **Tower**: a 10-coin stack (9/8 fallback) on a marked base, held still until the pile reaches
+    it; 30 paid drops to topple it for 100 credits. Win when the stack falls below half its start
+    height or half its coins tilt past 50°.
+  - **Target Coin**: click/tap a live normal coin or wait 5 s for the auto-pick; land that exact
+    coin in the tray within 20 drops for 50 credits. A gutter loss fails; a buried target is
+    re-picked once at 10 drops. Bonus and giant coins cannot be targets.
+  The selected mode and Tower/Target win records are saved; CLEAR SAVE returns to Classic.
 - Help & settings (`H` or the `?` button): the bonus legend is built from the same metadata as
   the coin tints and glyphs, so the panel cannot drift from the renderer. Settings offer the
   optional phase bar, bed resume, sound and CLEAR SAVE. The phase bar shows the pusher's current
@@ -122,12 +132,9 @@ src/
 
 ## Next
 
-M7 implementation is complete: the profile save, save-v2 bed snapshot, the full bonus core
-(seven kinds, all effects, tints, glyphs, banner/effect tray, stingers, shield gates, overdrive
-glow and colour-matched bursts) and the help/settings panel with the bonus legend and phase bar
-are implemented. The 600-drop bonus soak completes with **368 won / 110 lost**, 374 credits won /
-594 spent and **66.2% credit payback**, inside the 55–75% target. With bonuses disabled the same
-harness stops at 391 drops (pool full) with **44.6% payback**, so the bonus layer is supplying
-the target return rather than sitting on top of an already-hot base machine. Remaining before
-M8: the playtest exit criteria (players can name each bonus and read the timing). M8 then adds
-the Tower and Target Coin game modes on the same machine.
+M7 implementation is complete: profile save, save-v2 bed snapshot, the full bonus core, the
+help/settings panel and the EV pass (66.2% payback with bonuses vs 44.6% baseline). M8 core is
+in: Classic, Tower and Target Coin, the mode picker/card/banner, a marked Tower base, target
+tinting/picking, and saved mode records. Remaining in M8: the target beacon/screen-edge arrow,
+Tower crown marker, mode-specific soak runs, persisted mid-round state (a reload starts a fresh
+mode round), and the playtest pass. The M7 playtest exit criteria also remain.
