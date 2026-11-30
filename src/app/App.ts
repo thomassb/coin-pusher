@@ -660,12 +660,13 @@ export class App {
       new THREE.Vector3(0, 0, 0),
     ];
 
-    // Tall frames get a steeper, more top-down view; wide ones keep the
-    // reference three-quarter angle. A steep pitch needs more camera distance
-    // to see the tray, so only lean on it when the frame is actually tall.
+    // Tall frames use the configured phone pitch, which is flatter than a pure
+    // overhead fit; wide frames keep the desktop three-quarter angle. A steep
+    // pitch needs more camera distance to see the tray, so only lean on it when
+    // the frame is actually tall.
     const portraitBlend = THREE.MathUtils.clamp((this.camera.aspect - 0.5) / 0.5, 0, 1);
     const pitch = THREE.MathUtils.degToRad(
-      THREE.MathUtils.lerp(72, this.basePitchDeg, portraitBlend),
+      THREE.MathUtils.lerp(machineConfig.camera.portraitPitchDeg, this.basePitchDeg, portraitBlend),
     );
     const direction = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch));
 

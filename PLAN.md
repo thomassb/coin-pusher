@@ -975,8 +975,8 @@ Current baseline 600-drop soak (two-slot feeder, no bonus coins): **466 drops, 2
 front top-up, rear guard, 3 mm lip, 60 mm tray mouth, 100 mm outer walls and two-slot feeder are
 in. Mobile/playtest polish is implemented: tap-to-drop on touch (drag never drops), a stacked
 portrait HUD with safe-area padding, top icon controls and no bottom action row, a side DROP
-column in short landscape, HUD-aware camera framing, and per-device quality profiles with one-way
-adaptive degradation
+column in short landscape, HUD-aware camera framing with a flatter phone pitch, and per-device
+quality profiles with one-way adaptive degradation
 (DPR, then shadows, after 3 s below 45 fps). Remaining: external playtest on real devices and
 deploying the static build.
 

@@ -96,7 +96,9 @@ to `main` (and on manual `workflow_dispatch`). One-time setup in the repository:
 - Tray/gutter scoring, a 60 mm tray mouth extending back under the bed edge, 3 mm front lip,
   100 mm outer tray walls, and the DOM HUD.
 - Fixed 1/60 s simulation step with a capped accumulator, pause-safe on tab hide.
-- Aspect-aware camera framing: the whole machine fills a landscape or portrait frame.
+- Aspect-aware camera framing: the whole machine fills a landscape or portrait frame. Portrait
+  phones use a flatter 50° pitch (`camera.portraitPitchDeg`) instead of a near-overhead view,
+  blending back to the desktop three-quarter angle as the frame widens.
 - Three.js and Rapier load behind the boot overlay, so the shell paints first.
 - DPR capped at 2 desktop / 1.5 on touch, MSAA only on desktop, a 512² shadow map on touch;
   ACES tone mapping, sRGB, PCF shadows, environment reflections. If the frame rate stays below

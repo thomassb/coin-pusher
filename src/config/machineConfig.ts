@@ -154,6 +154,8 @@ export const machineConfig = {
     fov: 45,
     position: [0, 0.65, 1.15] as const,
     target: [0, -0.08, 0.15] as const,
+    /** Phone-portrait pitch; blends to the desktop three-quarter angle by aspect. */
+    portraitPitchDeg: 50,
   },
 
   /** Fixed simulation step. Keep in sync with the accumulator in FixedLoop. */
