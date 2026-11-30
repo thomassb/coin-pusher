@@ -160,8 +160,7 @@ debug-panel input is focused.
 
 ### HUD (DOM overlay, not 3D text)
 
-- Credits (large), coins won this session and a compact debug stats panel (step time, bodies,
-  bed/free/carry/bonus counts, payback; no fps row).
+- Credits (large), coins won this session. No fps or debug stats panel in the player HUD.
 - Top-bar icon buttons for sound, insert coin, aim mode and reset; DROP stays in the bottom row
   on pointer-fine screens and the row is hidden on touch/narrow screens, where tapping the bed
   drops. INSERT COIN is always available in the prototype (play-money, no backend).
@@ -975,8 +974,9 @@ Current baseline 600-drop soak (two-slot feeder, no bonus coins): **466 drops, 2
 83 lost, bed 320** (pool full), measured payback **58%** — inside the 55–75% target. The setup,
 front top-up, rear guard, 3 mm lip, 60 mm tray mouth, 100 mm outer walls and two-slot feeder are
 in. Mobile/playtest polish is implemented: tap-to-drop on touch (drag never drops), a stacked
-portrait HUD with safe-area padding and compact stats, a side action column in short landscape,
-HUD-aware camera framing, and per-device quality profiles with one-way adaptive degradation
+portrait HUD with safe-area padding, top icon controls and no bottom action row, a side DROP
+column in short landscape, HUD-aware camera framing, and per-device quality profiles with one-way
+adaptive degradation
 (DPR, then shadows, after 3 s below 45 fps). Remaining: external playtest on real devices and
 deploying the static build.
 

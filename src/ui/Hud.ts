@@ -2,23 +2,16 @@ import { BONUS_META } from '../config/bonusMeta';
 import { BONUS_KINDS, type EffectKind } from '../sim/bonus';
 
 export interface HudFrame {
-  stepMs: number;
-  bodies: number;
-  steps: number;
   credits: number;
   won: number;
   lost: number;
   bedCount: number;
-  free: number;
-  payback: number;
   muted: boolean;
   cascade: number;
   aimMode: boolean;
-  topCarry: number;
   canDrop: boolean;
   effects: Array<{ kind: EffectKind; remainingSec: number; dropsLeft: number }>;
   tripleDrops: number;
-  bonusOnBed: number;
   /** Help-panel toggles and the pusher phase bar. */
   snapshot: boolean;
   phaseBar: boolean;
@@ -67,7 +60,6 @@ export class Hud {
   readonly bottomElement: HTMLElement;
   private readonly credits: HTMLElement;
   private readonly scoreLine: HTMLElement;
-  private readonly stats: HTMLDListElement;
   private readonly soundIcon: HTMLButtonElement;
   private readonly aimIcon: HTMLButtonElement;
   private readonly dropButton: HTMLButtonElement;
@@ -136,21 +128,19 @@ export class Hud {
     this.aimIcon = iconButton('◎', 'Aim mode off', handlers.onToggleAim);
     this.aimIcon.setAttribute('aria-pressed', 'false');
     const resetIcon = iconButton('↻', 'Reset bed', handlers.onReset);
-    tools.append(this.soundIcon, insertIcon, this.aimIcon, resetIcon);    top.append(tools);
+    tools.append(this.soundIcon, insertIcon, this.aimIcon, resetIcon);
+    top.append(tools);
 
     const bottom = document.createElement('div');
     bottom.className = 'hud__bottom';
     this.bottomElement = bottom;
-
-    this.stats = document.createElement('dl');
-    this.stats.className = 'hud__stats';
 
     const actions = document.createElement('div');
     actions.className = 'hud__actions';
     this.dropButton = button('DROP', 'hud__button hud__button--primary', handlers.onDrop);
     actions.append(this.dropButton);
 
-    bottom.append(this.stats, actions);
+    bottom.append(actions);
 
     this.toast = document.createElement('div');
     this.toast.className = 'hud__toast';
@@ -335,29 +325,6 @@ export class Hud {
       }),
     );
     this.effects.classList.toggle('hud__effects--empty', pills.length === 0);
-
-    const rows: Array<[string, string, string]> = [
-      ['step', 'step', `${frame.stepMs.toFixed(2)} ms`],
-      ['bodies', 'bodies', String(frame.bodies)],
-      ['steps', 'steps', String(frame.steps)],
-      ['free', 'free', String(frame.free)],
-      ['carry', 'carry', String(frame.topCarry)],
-      ['bonus', 'bonus', String(frame.bonusOnBed)],
-      ['payback', 'payback', frame.payback > 0 ? `${Math.round(frame.payback * 100)}%` : '—'],
-    ];
-
-    this.stats.replaceChildren(
-      ...rows.flatMap(([id, label, value]) => {
-        const row = document.createElement('div');
-        row.className = `hud__stat hud__stat--${id}`;
-        const term = document.createElement('dt');
-        term.textContent = label;
-        const detail = document.createElement('dd');
-        detail.textContent = value;
-        row.append(term, detail);
-        return [row];
-      }),
-    );
   }
 }
 

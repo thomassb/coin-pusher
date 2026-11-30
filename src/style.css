@@ -90,38 +90,6 @@ body {
   opacity: 0.85;
 }
 
-.hud__stats {
-  display: grid;
-  grid-template-columns: repeat(2, max-content);
-  gap: 2px 18px;
-  margin: 0;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel);
-  backdrop-filter: blur(6px);
-  font: 12px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  color: var(--muted);
-}
-
-.hud__stat {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.hud__stats dt {
-  margin: 0;
-}
-
-.hud__stats dd {
-  margin: 0;
-  text-align: right;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-
 .hud__score {
   display: flex;
   flex-direction: column;
@@ -496,21 +464,8 @@ body {
   border-color: rgba(255, 120, 120, 0.4);
 }
 
-/* Phones: keep only the playtest-essential stats. */
+/* Phones: tighter buttons. */
 @media (max-width: 640px) {
-  .hud__stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2px 16px;
-    padding: 8px 12px;
-    font-size: 11px;
-  }
-
-  .hud__stat--step,
-  .hud__stat--steps,
-  .hud__stat--free {
-    display: none;
-  }
-
   .hud__button {
     padding: 0 8px;
     font-size: clamp(9px, 2.6vw, 11px);
@@ -532,12 +487,6 @@ body {
     width: 100%;
     max-width: 480px;
     align-self: center;
-  }
-
-  .hud__stats {
-    width: 100%;
-    max-width: 360px;
-    align-self: flex-start;
   }
 
   .hud__button {
@@ -574,12 +523,6 @@ body {
     width: 108px;
     min-width: 108px;
     min-height: 46px;
-  }
-
-  .hud__stats {
-    position: absolute;
-    left: calc(clamp(12px, 2vw, 24px) + env(safe-area-inset-left, 0px));
-    top: calc(42px + env(safe-area-inset-top, 0px));
   }
 }
 

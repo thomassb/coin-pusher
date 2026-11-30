@@ -330,23 +330,16 @@ export class App {
       (machineConfig.drop.z - machineConfig.coin.radius - fallTravel() - faceMinZ) /
       stroke;
     this.hud.update({
-      stepMs: stats.stepMs,
-      bodies: stats.bodies,
-      steps: stats.steps,
       credits: stats.credits,
       won: stats.won,
       lost: stats.lost,
       bedCount: stats.bedCount,
-      free: stats.free,
-      payback: stats.payback,
       muted: this.audio.isMuted,
       cascade: performance.now() / 1000 < this.cascadeUntil ? this.cascade : 0,
       aimMode: this.aimMode,
-      topCarry: stats.topCarry,
       canDrop: stats.credits >= machineConfig.credits.dropCost,
       effects: stats.effects,
       tripleDrops: stats.tripleDrops,
-      bonusOnBed: stats.bonusOnBed,
       snapshot: this.settings.snapshot,
       phaseBar: this.settings.phaseBar,
       phase,

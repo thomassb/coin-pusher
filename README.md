@@ -82,13 +82,13 @@ to `main` (and on manual `workflow_dispatch`). One-time setup in the repository:
   optional phase bar, bed resume, sound and CLEAR SAVE. The phase bar shows the pusher's current
   face position over the safe drop window; the panel blocks game input while open and closes on
   `Esc`/`H`, CLOSE or a backdrop tap. Toggles persist with the profile.
-- Touch: tap the bed (or DROP) to release; a drag only aims in the AIM debug mode, so it never
+- Touch: tap the bed to release; a drag only aims in the AIM debug mode, so it never
   drops by accident. Short haptic tick on successful drops where the browser supports it.
 - Responsive HUD: sound, insert-coin, aim and reset live as icon buttons in the top bar; the
   bottom action row keeps only DROP and is hidden entirely on touch/narrow screens, where a tap
-  on the bed drops. Portrait phones get a compact stats panel and safe-area padding; short
-  landscape gets a side DROP column so the tray stays clear. The camera fits the machine inside
-  the space the HUD leaves free.
+  on the bed drops. Portrait phones get safe-area padding; short landscape gets a side DROP
+  column so the tray stays clear. The camera fits the machine inside the space the HUD leaves
+  free.
 - Synthesised audio: drop clinks, payout chime, pusher motor hum; SOUND toggle (`M`), mute
   persists across reloads.
 - Payout spark burst, cascade counter, session payback and camera micro-shake (reduced-motion
