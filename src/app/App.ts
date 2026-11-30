@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AudioManager } from '../audio/AudioManager';
+import { BONUS_META } from '../config/bonusMeta';
 import { machineConfig } from '../config/machineConfig';
 import { AimOverlay } from '../render/AimOverlay';
 import { CoinRenderer } from '../render/CoinRenderer';
@@ -8,7 +9,7 @@ import { createStage } from '../render/Scene';
 import { PayoutBurst } from '../render/vfx/PayoutBurst';
 import { localToWorld, worldToLocal } from '../sim/layout';
 import type { SimEvent, Simulation } from '../sim/Simulation';
-import type { BonusKind } from '../sim/bonus';
+import { fallTravel } from '../sim/timing';
 import { SAVE_VERSION, type SaveProfile } from '../save/profile';
 import type { SaveLoadResult, SaveStore } from '../save/SaveStore';
 import { Hud } from '../ui/Hud';
@@ -19,16 +20,6 @@ import { QualityGovernor, pixelRatioFor, qualityProfile, type QualityProfile } f
 const HUD_INTERVAL_MS = 200;
 const AIM_STEP = 0.02;
 const QUALITY_WARMUP_MS = 2500;
-
-const BONUS_LABELS: Record<BonusKind, string> = {
-  split: 'FOUR-COIN SPLIT',
-  multiplier: 'VALUE ×5',
-  triple: 'TRIPLE DROP',
-  overdrive: 'PUSHER OVERDRIVE',
-  shield: 'GUTTER SHIELD',
-  quake: 'EARTHQUAKE',
-  giant: 'GIANT COINS',
-};
 
 /** Renderer, camera, frame loop and input. Owns no simulation state. */
 export class App {
@@ -162,6 +153,9 @@ export class App {
         this.scheduleSave();
         this.refreshHud();
       },
+      onToggleSnapshot: () => this.toggleSnapshot(),
+      onTogglePhaseBar: () => this.togglePhaseBar(),
+      onClearSave: () => this.clearSave(),
     });
 
     this.lastWon = this.sim.won;
@@ -300,8 +294,26 @@ export class App {
     this.refreshHud();
   }
 
+  private toggleSnapshot(): void {
+    this.settings.snapshot = !this.settings.snapshot;
+    this.scheduleSave();
+    this.saves.flush();
+    this.refreshHud();
+  }
+
+  private togglePhaseBar(): void {
+    this.settings.phaseBar = !this.settings.phaseBar;
+    this.scheduleSave();
+    this.refreshHud();
+  }
+
   private refreshHud(): void {
     const stats = this.sim.stats;
+    const { faceMinZ, stroke } = machineConfig.pusher;
+    const phase = (this.sim.faceZ - faceMinZ) / stroke;
+    const safeLimit =
+      (machineConfig.drop.z - machineConfig.coin.radius - fallTravel() - faceMinZ) /
+      stroke;
     this.hud.update({
       fps: this.fps,
       stepMs: stats.stepMs,
@@ -321,6 +333,10 @@ export class App {
       effects: stats.effects,
       tripleDrops: stats.tripleDrops,
       bonusOnBed: stats.bonusOnBed,
+      snapshot: this.settings.snapshot,
+      phaseBar: this.settings.phaseBar,
+      phase,
+      safeLimit,
     });
   }
 
@@ -328,7 +344,7 @@ export class App {
     switch (event.type) {
       case 'bonus-won': {
         this.audio.bonus(event.kind);
-        this.hud.showBonus(BONUS_LABELS[event.kind]);
+        this.hud.showBonus(BONUS_META[event.kind].label);
         const point = localToWorld({ x: event.local.x, y: 0.02, z: event.local.z });
         this.payoutBurst.play(new THREE.Vector3(point.x, point.y, point.z));
         if (event.kind === 'quake' && !this.reducedMotion) {
@@ -478,6 +494,14 @@ export class App {
   };
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (this.hud.helpOpen) {
+      if (event.code === 'Escape' || event.code === 'KeyH') {
+        this.hud.setHelp(false);
+        event.preventDefault();
+      }
+      return;
+    }
+
     const target = event.target as HTMLElement | null;
     if (
       target &&
@@ -493,6 +517,10 @@ export class App {
     const range = machineConfig.drop.aimRange;
     this.audio.unlock();
     switch (event.code) {
+      case 'KeyH':
+        this.hud.setHelp(true);
+        event.preventDefault();
+        break;
       case 'KeyA':
         if (!this.aimMode) break;
         this.aimX = Math.max(-range, this.aimX - AIM_STEP);

@@ -994,7 +994,7 @@ deploying the static build.
 **Exit:** a playtester reads the two slots, times the release, and can explain why a coin rode
 the pusher; the soak remains green with the random feeder.
 
-### M7 — Persistence and bonus coins · profile save + bonus core implemented
+### M7 — Persistence and bonus coins · profile save + bonus core + help panel implemented
 
 Profile save (v1) ships here: wallet, session/lifetime counters, mute/settings and bonus
 progress are restored before the simulation is built, with debounced writes, flush on
@@ -1018,8 +1018,15 @@ Invalid coins are dropped, an oversized snapshot falls back to profile-only, and
 end on reload while pity/banked triples persist. Snapshots are written every 5 s and on
 hide/page-hide; a 157-coin bed is ~12 KB.
 
-Still to come: split/shield/giant VFX polish, the bonus legend/help panel, and an EV/frequency
-pass.
+The help/settings panel is in: `config/bonusMeta.ts` is the single source for each bonus label,
+glyph, colour and rule, consumed by both the coin renderer and the legend, so the two cannot
+drift. `H` or the `?` button opens the panel; it blocks game input while open and closes on
+`Esc`/`H`, CLOSE or a backdrop tap. Settings cover the optional pusher-phase bar, the bed-resume
+toggle, sound and CLEAR SAVE. The phase bar draws the safe drop window from
+`isDropSafe`/`fallTravel` and the live face position, and is off by default because it removes
+some of the timing read.
+
+Still to come: split/shield/giant VFX polish and an EV/frequency pass.
 
 - Save v2 (implemented): `serializeState()` / `deserializeState()` for live coins (kind, value,
   size, local transform, velocities), pusher phase and sim time; 0.5 s scoring-off settle on load;
@@ -1029,7 +1036,8 @@ pass.
   shield gates; giant collider variant with 2× size, 8× mass, 2-credit value and a 6-drop/8 s
   window.
 - Presentation: per-instance tint + floating glyph sprites; HUD banner and effect tray with
-  countdowns; seven stingers; split/quake/shield/giant VFX; reduced-motion variants; legend/help.
+  countdowns; seven stingers; split/quake/shield/giant VFX; reduced-motion variants; help panel
+  with the shared bonus legend and optional phase bar (implemented).
 - Run the soak twice (baseline and bonus-enabled) and tune weights/values as one EV budget.
 
 **Exit:** reload restores credits/stats/settings and (with snapshots on) the pile within one

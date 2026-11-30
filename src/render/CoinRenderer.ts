@@ -1,29 +1,16 @@
 import * as THREE from 'three';
+import { BONUS_META, bonusColorHex } from '../config/bonusMeta';
 import { machineConfig } from '../config/machineConfig';
 import type { BonusKind, CoinKind } from '../sim/bonus';
 import type { CoinPool } from '../sim/coinPool';
 
-const BONUS_COLORS: Record<CoinKind | 'giant' | 'hidden', number> = {
-  normal: 0xd7a94a,
-  hidden: 0xd7a94a,
-  giant: 0xa4e04a,
-  split: 0x35c9b8,
-  multiplier: 0xe0364f,
-  triple: 0x8d5cff,
-  overdrive: 0xff8a3d,
-  shield: 0x5cb8ff,
-  quake: 0xff4fd8,
-};
+const NORMAL_COLOR = 0xd7a94a;
 
-const BONUS_GLYPHS: Record<BonusKind, string> = {
-  split: '4',
-  multiplier: 'x5',
-  triple: '3',
-  overdrive: '>>',
-  shield: '[]',
-  quake: '~',
-  giant: 'O',
-};
+function colorFor(kind: CoinKind | 'giant' | 'hidden'): number {
+  if (kind === 'normal' || kind === 'hidden') return NORMAL_COLOR;
+  if (kind === 'giant') return bonusColorHex('giant');
+  return bonusColorHex(kind);
+}
 
 function glyphTexture(text: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -114,7 +101,7 @@ export class CoinRenderer {
             : coin.kind;
       if (this.looks.get(coin.index) !== look) {
         this.looks.set(coin.index, look);
-        this.color.setHex(BONUS_COLORS[look]);
+        this.color.setHex(colorFor(look));
         this.mesh.setColorAt(coin.index, this.color);
         colorsChanged = true;
       }
@@ -145,7 +132,7 @@ export class CoinRenderer {
   private glyphMaterial(kind: BonusKind): THREE.SpriteMaterial {
     let material = this.glyphMaterials.get(kind);
     if (!material) {
-      const texture = glyphTexture(BONUS_GLYPHS[kind]);
+      const texture = glyphTexture(BONUS_META[kind].glyph);
       this.glyphTextures.push(texture);
       material = new THREE.SpriteMaterial({
         map: texture,

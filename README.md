@@ -4,7 +4,7 @@ A seaside-style coin pusher for the browser. Three.js renders it, Rapier simulat
 
 Design and roadmap: [PLAN.md](./PLAN.md) — M1/M2 are implemented: the full machine, kinematic
 pusher, coin pool and payout loop. M3/M4 add the feel pass and polish; M3 also lands the local
-profile save, and M7 adds bed resume plus the coloured bonus-coin set.
+profile save, and M7 adds bed resume, the coloured bonus-coin set and the help panel.
 
 ## Requirements
 
@@ -62,8 +62,8 @@ to `main` (and on manual `workflow_dispatch`). One-time setup in the repository:
   ray-cast remains as the debug/alternate mode (AIM button or `G`). The drop point is over the
   pusher's swept path; the player must release while the pusher is back. The ghost coin and
   landing ring turn red/dim while the pusher is under the slot, then cyan when safe.
-- Credits, won/lost counters, INSERT COIN (`I`) and RESET (`R`); RESET re-runs the setup and
-  rebuilds the bed while keeping the wallet and lifetime stats.
+- Credits, won/lost counters, INSERT COIN (`I`), RESET (`R`) and help (`H`); RESET re-runs the
+  setup and rebuilds the bed while keeping the wallet and lifetime stats.
 - Local profile save (v1): wallet, session/lifetime counters, mute, settings and bonus progress
   are validated and restored before the simulation boots. Writes are debounced 750 ms and
   flushed on page hide; corrupt JSON keeps a `coinpusher.save.bad` copy, newer versions keep the
@@ -75,6 +75,11 @@ to `main` (and on manual `workflow_dispatch`). One-time setup in the repository:
   are dropped, an oversized snapshot falls back to profile-only, and timed effects end on load
   while pity and banked triples persist.
   DROP is disabled when the wallet cannot cover the next coin.
+- Help & settings (`H` or the `?` button): the bonus legend is built from the same metadata as
+  the coin tints and glyphs, so the panel cannot drift from the renderer. Settings offer the
+  optional phase bar, bed resume, sound and CLEAR SAVE. The phase bar shows the pusher's current
+  face position over the safe drop window; the panel blocks game input while open and closes on
+  `Esc`/`H`, CLOSE or a backdrop tap. Toggles persist with the profile.
 - Touch: tap the bed (or DROP) to release; a drag only aims in the AIM debug mode, so it never
   drops by accident. Short haptic tick on successful drops where the browser supports it.
 - Responsive HUD: portrait phones get a full-width DROP with one secondary row, safe-area
@@ -101,7 +106,7 @@ to `main` (and on manual `workflow_dispatch`). One-time setup in the repository:
 src/
   app/     App (renderer, camera, input, loop), FixedLoop, input, quality
   audio/   AudioManager — synthesised SFX
-  config/  machineConfig — all geometry and tuning values
+  config/  machineConfig — geometry and tuning; bonusMeta — shared labels, glyphs, colours
   render/  Scene, MachineMeshes, CoinRenderer, AimOverlay, vfx/PayoutBurst
   save/    profile schema, validation and SaveStore (localStorage, debounce, migration)
   sim/     Simulation, machine, pusher, coinPool, bonus, timing, layout, rng, stats
@@ -111,9 +116,9 @@ src/
 
 ## Next
 
-M7 is in progress: the profile save, save-v2 bed snapshot and the full bonus core (seven kinds,
-all effects, tints, glyphs, banner/effect tray, stingers) are implemented. The 600-drop bonus
-soak completes with **368 won / 110 lost**, 374 credits won / 594 spent and **66.2% credit
-payback**, inside the 55–75% target. Remaining in M7: split/shield/giant VFX polish, the bonus
-legend, and an EV/frequency pass. M8 then adds the Tower and Target Coin game modes on the same
-machine.
+M7 is in progress: the profile save, save-v2 bed snapshot, the full bonus core (seven kinds,
+all effects, tints, glyphs, banner/effect tray, stingers) and the help/settings panel with the
+bonus legend and phase bar are implemented. The 600-drop bonus soak completes with **368 won /
+110 lost**, 374 credits won / 594 spent and **66.2% credit payback**, inside the 55–75% target.
+Remaining in M7: split/shield/giant VFX polish and an EV/frequency pass. M8 then adds the Tower
+and Target Coin game modes on the same machine.
