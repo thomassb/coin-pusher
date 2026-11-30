@@ -44,13 +44,63 @@ describe('Simulation', () => {
     expect(sim.drop(0)).toBe(true);
 
     sim.reset();
-    expect(sim.stats.credits).toBe(start);
+    // RESET rebuilds the bed and session counters but keeps the wallet.
+    expect(sim.stats.credits).toBe(
+      start - machineConfig.credits.dropCost + machineConfig.credits.refill - machineConfig.credits.dropCost,
+    );
     expect(sim.stats.dropped).toBe(0);
+    expect(sim.lifetime.dropped).toBeGreaterThanOrEqual(2);
     expect(sim.stats.bedCount).toBeGreaterThan(150);
     expect(sim.stats.bedCount).toBeLessThan(machineConfig.pool.prefill);
     expect(sim.won).toBe(0);
     expect(sim.lost).toBe(0);
     expect(sim.faceZ).toBeCloseTo(machineConfig.pusher.faceMinZ, 3);
+    sim.dispose();
+  });
+
+  it('restores a profile and clears it only on an explicit profile reset', () => {
+    const start = machineConfig.credits.start;
+    const sim = new Simulation({
+      prefill: false,
+      profile: {
+        credits: 37,
+        session: { won: 4, lost: 2, dropped: 9, creditsWon: 7, creditsSpent: 9 },
+        lifetime: {
+          won: 40,
+          lost: 8,
+          dropped: 90,
+          creditsWon: 70,
+          creditsSpent: 90,
+          bestSessionWon: 12,
+        },
+        bonus: { pity: 5, tripleDrops: 2 },
+      },
+    });
+
+    expect(sim.stats.credits).toBe(37);
+    expect(sim.stats.won).toBe(4);
+    expect(sim.stats.dropped).toBe(9);
+    expect(sim.stats.payback).toBeCloseTo(7 / 9, 10);
+    expect(sim.lifetime.won).toBe(40);
+    expect(sim.pity).toBe(5);
+    expect(sim.tripleDrops).toBe(2);
+
+    expect(sim.drop(0)).toBe(true);
+    expect(sim.lifetime.dropped).toBe(91);
+    expect(sim.lifetime.creditsSpent).toBe(91);
+
+    sim.reset();
+    expect(sim.stats.credits).toBe(36);
+    expect(sim.stats.dropped).toBe(0);
+    expect(sim.lifetime.dropped).toBe(91);
+    expect(sim.pity).toBe(5);
+
+    sim.resetProfile();
+    expect(sim.stats.credits).toBe(start);
+    expect(sim.stats.won).toBe(0);
+    expect(sim.lifetime.dropped).toBe(0);
+    expect(sim.pity).toBe(0);
+    expect(sim.tripleDrops).toBe(0);
     sim.dispose();
   });
 

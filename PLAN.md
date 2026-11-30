@@ -151,6 +151,7 @@ movement into payouts. The skill is reading the pile and timing the release:
 | `M` | Mute |
 | `1` / `2` / `3` | Switch to Classic / Tower / Target Coin (confirm if a round is in progress) |
 | `R` | Restart the current mode and rebuild the bed, tower or target |
+| `Shift`+`R` | CLEAR SAVE (confirm): wipes the wallet, stats, bonus progress and settings |
 
 On touch: tap the bed or the big DROP button; a drag only aims in the debug mode, so it never
 becomes an accidental drop. The feeder slot is selected per drop; the mode card and
@@ -987,9 +988,14 @@ deploying the static build.
 **Exit:** a playtester reads the two slots, times the release, and can explain why a coin rode
 the pusher; the soak remains green with the random feeder.
 
-### M7 — Persistence and bonus coins · ~3 days
+### M7 — Persistence and bonus coins · profile save implemented
 
-Profile save ships in M3; this milestone adds the bed snapshot and the bonus layer.
+Profile save (v1) ships here: wallet, session/lifetime counters, mute/settings and bonus
+progress are restored before the simulation is built, with debounced writes, flush on
+`pagehide`/`visibilitychange`, legacy `coinpusher.muted` migration, a `.bad` copy for corrupt
+JSON, clamping for hostile values and a one-time notice for newer versions. RESET keeps the
+wallet; CLEAR SAVE (`Shift`+`R`) wipes profile and persistence. Still to come in this milestone:
+the bed snapshot (v2) and the bonus layer.
 
 - Save v2: `serializeState()` / `deserializeState()` for live coins (kind, value, size, local
   transform, velocities), pusher phase and sim time; 0.5 s scoring-off settle on load;

@@ -8,6 +8,8 @@ import { createStage } from '../render/Scene';
 import { PayoutBurst } from '../render/vfx/PayoutBurst';
 import { localToWorld, worldToLocal } from '../sim/layout';
 import type { Simulation } from '../sim/Simulation';
+import { SAVE_VERSION, type SaveProfile } from '../save/profile';
+import type { SaveLoadResult, SaveStore } from '../save/SaveStore';
 import { Hud } from '../ui/Hud';
 import { FixedLoop } from './FixedLoop';
 import { isTap, type TapStart } from './input';
@@ -29,7 +31,10 @@ export class App {
   private readonly coins: CoinRenderer;
   private readonly aimOverlay: AimOverlay;
   private readonly payoutBurst: PayoutBurst;
-  private readonly audio = new AudioManager();
+  private readonly audio: AudioManager;
+  private readonly saves: SaveStore;
+  private readonly settings: SaveProfile['settings'];
+  private readonly mode: SaveProfile['mode'];
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly canvas: HTMLCanvasElement;
   private readonly viewTarget = new THREE.Vector3(...machineConfig.camera.target);
@@ -59,9 +64,25 @@ export class App {
   private shakeUntil = 0;
   private running = false;
 
-  constructor(canvas: HTMLCanvasElement, sim: Simulation, hudRoot: HTMLElement) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    sim: Simulation,
+    hudRoot: HTMLElement,
+    saves: SaveStore,
+    loaded: SaveLoadResult,
+  ) {
     this.canvas = canvas;
     this.sim = sim;
+    this.saves = saves;
+    this.settings = { ...loaded.profile.settings };
+    this.mode = loaded.profile.mode;
+    this.audio = new AudioManager({
+      muted: this.settings.muted,
+      onMutedChange: (muted) => {
+        this.settings.muted = muted;
+        this.scheduleSave();
+      },
+    });
     this.loop = new FixedLoop(
       machineConfig.step,
       machineConfig.maxSubSteps,
@@ -101,6 +122,7 @@ export class App {
         this.audio.unlock();
         this.audio.click();
         this.sim.insertCoin();
+        this.scheduleSave();
         this.refreshHud();
       },
       onToggleMute: () => {
@@ -124,9 +146,13 @@ export class App {
         this.aimOverlay.update(this.slotPreviewX(), this.sim.faceZ);
         this.machine.updatePusher(this.sim.faceZ);
         this.machine.updateFeederSlot(this.sim.nextSlot);
+        this.scheduleSave();
         this.refreshHud();
       },
     });
+
+    this.lastWon = this.sim.won;
+    this.showSaveNotice(loaded);
 
     const { fov, position } = machineConfig.camera;
     const offset = new THREE.Vector3(...position).sub(this.viewTarget);
@@ -140,6 +166,7 @@ export class App {
     canvas.addEventListener('pointercancel', this.onPointerCancel);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('pagehide', this.onPageHide);
     document.addEventListener('visibilitychange', this.onVisibility);
     this.resize();
     this.refreshHud();
@@ -165,7 +192,9 @@ export class App {
     this.canvas.removeEventListener('pointercancel', this.onPointerCancel);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('pagehide', this.onPageHide);
     document.removeEventListener('visibilitychange', this.onVisibility);
+    this.saves.flush();
     this.aimOverlay.dispose();
     this.payoutBurst.dispose();
     this.audio.dispose();
@@ -234,6 +263,7 @@ export class App {
     this.audio.unlock();
     if (!this.sim.drop(this.aimMode ? this.aimX : undefined)) return false;
     this.audio.coinDrop();
+    this.scheduleSave();
     this.refreshHud();
     return true;
   }
@@ -278,6 +308,55 @@ export class App {
     const origin = localToWorld({ x: this.slotPreviewX(), y: 0.02, z: 0.62 });
     this.payoutBurst.play(new THREE.Vector3(origin.x, origin.y, origin.z));
     if (!this.reducedMotion) this.shakeUntil = nowMs + 180;
+    this.scheduleSave();
+    this.refreshHud();
+  }
+
+  private scheduleSave(): void {
+    this.saves.schedule({
+      version: SAVE_VERSION,
+      ...this.sim.exportProfile(),
+      settings: { ...this.settings },
+      mode: this.mode,
+    });
+  }
+
+  private showSaveNotice(loaded: SaveLoadResult): void {
+    if (!loaded.persistent) {
+      this.hud.showToast('Storage is unavailable — this session will not be saved.');
+      return;
+    }
+    switch (loaded.notice) {
+      case 'corrupt':
+        this.hud.showToast(
+          'The save was unreadable — started a fresh machine. The old copy is kept as coinpusher.save.bad.',
+        );
+        break;
+      case 'newer':
+        this.hud.showToast(
+          'The save is from a newer version — wallet and stats kept, the bed was reset.',
+        );
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** CLEAR SAVE: wipes profile, wallet, stats and persistence. */
+  private clearSave(): void {
+    this.sim.resetProfile();
+    this.saves.clear();
+    this.settings.muted = false;
+    this.settings.phaseBar = false;
+    this.settings.snapshot = true;
+    this.audio.setMuted(false);
+    this.lastWon = 0;
+    this.cascade = 0;
+    this.cascadeUntil = 0;
+    this.aimOverlay.update(this.slotPreviewX(), this.sim.faceZ);
+    this.machine.updatePusher(this.sim.faceZ);
+    this.machine.updateFeederSlot(this.sim.nextSlot);
+    this.scheduleSave();
     this.refreshHud();
   }
 
@@ -399,6 +478,14 @@ export class App {
         this.refreshHud();
         break;
       case 'KeyR':
+        if (event.shiftKey) {
+          event.preventDefault();
+          if (window.confirm('Clear saved progress? Credits, stats and settings reset.')) {
+            this.audio.click();
+            this.clearSave();
+          }
+          break;
+        }
         this.audio.click();
         this.sim.reset();
         this.lastWon = 0;
@@ -407,6 +494,7 @@ export class App {
         this.aimOverlay.update(this.slotPreviewX(), this.sim.faceZ);
         this.machine.updatePusher(this.sim.faceZ);
         this.machine.updateFeederSlot(this.sim.nextSlot);
+        this.scheduleSave();
         this.refreshHud();
         break;
       default:
@@ -423,6 +511,11 @@ export class App {
     this.loop.reset();
     this.qualityGovernor.resetBudget();
     this.lastFrameMs = null;
+    this.saves.flush();
+  };
+
+  private readonly onPageHide = (): void => {
+    this.saves.flush();
   };
 
   private resize(): void {

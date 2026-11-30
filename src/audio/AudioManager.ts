@@ -1,30 +1,25 @@
-const STORAGE_KEY = 'coinpusher.muted';
-
-function readMuted(): boolean {
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function writeMuted(muted: boolean): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, muted ? '1' : '0');
-  } catch {
-    // Storage can be unavailable in private modes; audio still works for the session.
-  }
+export interface AudioOptions {
+  muted?: boolean;
+  /** Called whenever mute changes, so the profile save stays in sync. */
+  onMutedChange?: (muted: boolean) => void;
 }
 
 /**
  * Small Web Audio synth: no assets. The context is created on the first user
- * gesture, so mobile autoplay policy is satisfied.
+ * gesture, so mobile autoplay policy is satisfied. Mute lives in the profile
+ * save now, so this manager never touches localStorage itself.
  */
 export class AudioManager {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private motorGain: GainNode | null = null;
-  private muted = readMuted();
+  private muted: boolean;
+  private readonly onMutedChange: ((muted: boolean) => void) | undefined;
+
+  constructor(options: AudioOptions = {}) {
+    this.muted = options.muted ?? false;
+    this.onMutedChange = options.onMutedChange;
+  }
 
   get isMuted(): boolean {
     return this.muted;
@@ -56,7 +51,7 @@ export class AudioManager {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    writeMuted(muted);
+    this.onMutedChange?.(muted);
     if (this.context && this.master) {
       this.master.gain.setTargetAtTime(
         muted ? 0 : 0.7,

@@ -206,6 +206,30 @@ body {
   }
 }
 
+.hud__toast {
+  position: fixed;
+  left: 50%;
+  top: 16%;
+  transform: translate(-50%, -8px);
+  max-width: min(88vw, 440px);
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(10, 18, 28, 0.92);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.hud__toast--visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
 /* Phones: keep only the playtest-essential stats. */
 @media (max-width: 640px) {
   .hud__stats {

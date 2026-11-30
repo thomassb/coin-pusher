@@ -6,6 +6,12 @@ import { localToWorld } from './layout';
 import { buildMachine, type MachineBodies } from './machine';
 import { pusherCenterLocal, pusherFaceZ } from './pusher';
 import { mulberry32 } from './rng';
+import {
+  emptyLifetime,
+  emptySession,
+  type LifetimeStats,
+  type SimulationProfile,
+} from './stats';
 
 export interface SimulationStats {
   bodies: number;
@@ -17,7 +23,9 @@ export interface SimulationStats {
   won: number;
   lost: number;
   dropped: number;
-  /** Session payback = won / dropped; 0 until the first drop lands. */
+  creditsWon: number;
+  creditsSpent: number;
+  /** Session payback = creditsWon / creditsSpent; 0 until the first drop. */
   payback: number;
   bedCount: number;
   free: number;
@@ -28,6 +36,7 @@ export interface SimulationStats {
 export interface SimulationOptions {
   prefill?: boolean;
   seed?: number;
+  profile?: SimulationProfile;
 }
 
 /**
@@ -39,10 +48,15 @@ export class Simulation {
   readonly fixedStep: number;
   readonly pool: CoinPool;
   readonly machine: MachineBodies;
+  readonly lifetime: LifetimeStats;
   credits: number;
   won = 0;
   lost = 0;
   dropped = 0;
+  creditsWon = 0;
+  creditsSpent = 0;
+  pity = 0;
+  tripleDrops = 0;
 
   private simTime = 0;
   private settleRemaining: number;
@@ -61,14 +75,27 @@ export class Simulation {
 
     this.machine = buildMachine(this.world);
     this.pool = new CoinPool(this.world);
-    this.credits = machineConfig.credits.start;
+    const profile = options.profile;
+    this.credits = profile ? profile.credits : machineConfig.credits.start;
+    this.lifetime = profile ? { ...profile.lifetime } : emptyLifetime();
+    this.pity = profile?.bonus.pity ?? 0;
+    this.tripleDrops = profile?.bonus.tripleDrops ?? 0;
+    if (profile) this.applySession(profile);
     this.settleRemaining = machineConfig.machine.prefillSettleSec;
     this.resetFeeder(options.seed ?? 1);
 
     if (options.prefill !== false) {
       this.pool.prefill(options.seed ?? 1);
-      this.runSetup();
+      this.runSetup({ resetSession: profile === undefined, resetWallet: profile === undefined });
     }
+  }
+
+  private applySession(profile: SimulationProfile): void {
+    this.won = profile.session.won;
+    this.lost = profile.session.lost;
+    this.dropped = profile.session.dropped;
+    this.creditsWon = profile.session.creditsWon;
+    this.creditsSpent = profile.session.creditsSpent;
   }
 
   /**
@@ -77,7 +104,7 @@ export class Simulation {
    * without credit, then the cleared coins top up the empty front gap as a
    * single resting row. The player clock starts with the pusher retracted.
    */
-  private runSetup(): void {
+  private runSetup(options: { resetSession: boolean; resetWallet: boolean }): void {
     this.setup = true;
     const setupSeconds =
       machineConfig.machine.prefillSettleSec + machineConfig.pusher.cycleSec;
@@ -89,11 +116,16 @@ export class Simulation {
     this.pool.topUpFront(cleared);
     this.simTime = 0;
     this.settleRemaining = 0;
-    this.credits = machineConfig.credits.start;
-    this.won = 0;
-    this.lost = 0;
-    this.dropped = 0;
     this.lastDropTime = Number.NEGATIVE_INFINITY;
+    if (options.resetWallet) this.credits = machineConfig.credits.start;
+    if (options.resetSession) {
+      const session = emptySession();
+      this.won = session.won;
+      this.lost = session.lost;
+      this.dropped = session.dropped;
+      this.creditsWon = session.creditsWon;
+      this.creditsSpent = session.creditsSpent;
+    }
   }
 
   step(deltaSeconds: number = this.fixedStep): void {
@@ -122,9 +154,19 @@ export class Simulation {
       this.steps += 1;
       return;
     }
-    this.credits += score.won * machineConfig.credits.winReward;
-    this.won += score.won;
-    this.lost += score.lost;
+    if (score.won > 0) {
+      const credits = score.won * machineConfig.credits.winReward;
+      this.credits += credits;
+      this.won += score.won;
+      this.creditsWon += credits;
+      this.lifetime.won += score.won;
+      this.lifetime.creditsWon += credits;
+      this.lifetime.bestSessionWon = Math.max(this.lifetime.bestSessionWon, this.won);
+    }
+    if (score.lost > 0) {
+      this.lost += score.lost;
+      this.lifetime.lost += score.lost;
+    }
 
     const elapsedMs = performance.now() - startMs;
     this.stepMsEwma =
@@ -170,6 +212,9 @@ export class Simulation {
     if (aimX === undefined) this.nextSlotIndex = this.pickSlot();
     this.credits -= machineConfig.credits.dropCost;
     this.dropped += 1;
+    this.creditsSpent += machineConfig.credits.dropCost;
+    this.lifetime.dropped += 1;
+    this.lifetime.creditsSpent += machineConfig.credits.dropCost;
     this.lastDropTime = this.simTime;
     return true;
   }
@@ -180,8 +225,36 @@ export class Simulation {
 
   reset(): void {
     this.pool.reset();
-    this.runSetup();
+    this.runSetup({ resetSession: true, resetWallet: false });
     this.resetFeeder(1);
+  }
+
+  /** CLEAR SAVE: wallet, stats, pity and banked charges return to defaults. */
+  resetProfile(): void {
+    this.credits = machineConfig.credits.start;
+    this.pity = 0;
+    this.tripleDrops = 0;
+    const lifetime = emptyLifetime();
+    Object.assign(this.lifetime, lifetime);
+    this.pool.reset();
+    this.runSetup({ resetSession: true, resetWallet: true });
+    this.resetFeeder(1);
+  }
+
+  /** Plain data for the save layer; never touches storage itself. */
+  exportProfile(): SimulationProfile {
+    return {
+      credits: this.credits,
+      session: {
+        won: this.won,
+        lost: this.lost,
+        dropped: this.dropped,
+        creditsWon: this.creditsWon,
+        creditsSpent: this.creditsSpent,
+      },
+      lifetime: { ...this.lifetime },
+      bonus: { pity: this.pity, tripleDrops: this.tripleDrops },
+    };
   }
 
   get stats(): SimulationStats {
@@ -194,7 +267,9 @@ export class Simulation {
       won: this.won,
       lost: this.lost,
       dropped: this.dropped,
-      payback: this.dropped > 0 ? this.won / this.dropped : 0,
+      creditsWon: this.creditsWon,
+      creditsSpent: this.creditsSpent,
+      payback: this.creditsSpent > 0 ? this.creditsWon / this.creditsSpent : 0,
       bedCount: this.pool.bedCount,
       free: this.pool.freeCount,
       topCarry: this.pool.topCarryCount,

@@ -54,7 +54,13 @@ to `main` (and on manual `workflow_dispatch`). One-time setup in the repository:
   ray-cast remains as the debug/alternate mode (AIM button or `G`). The drop point is over the
   pusher's swept path; the player must release while the pusher is back. The ghost coin and
   landing ring turn red/dim while the pusher is under the slot, then cyan when safe.
-- Credits, won/lost counters, INSERT COIN (`I`) and RESET (`R`); RESET also re-runs the setup.
+- Credits, won/lost counters, INSERT COIN (`I`) and RESET (`R`); RESET re-runs the setup and
+  rebuilds the bed while keeping the wallet and lifetime stats.
+- Local profile save (v1): wallet, session/lifetime counters, mute, settings and bonus progress
+  are validated and restored before the simulation boots. Writes are debounced 750 ms and
+  flushed on page hide; corrupt JSON keeps a `coinpusher.save.bad` copy, newer versions keep the
+  wallet and show a notice, and blocked/absent storage falls back to a session-only game.
+  `Shift`+`R` clears the profile after a confirm.
   DROP is disabled when the wallet cannot cover the next coin.
 - Touch: tap the bed (or DROP) to release; a drag only aims in the AIM debug mode, so it never
   drops by accident. Short haptic tick on successful drops where the browser supports it.
@@ -84,7 +90,8 @@ src/
   audio/   AudioManager — synthesised SFX
   config/  machineConfig — all geometry and tuning values
   render/  Scene, MachineMeshes, CoinRenderer, AimOverlay, vfx/PayoutBurst
-  sim/     Simulation, machine, pusher, coinPool, layout, rng
+  save/    profile schema, validation and SaveStore (localStorage, debounce, migration)
+  sim/     Simulation, machine, pusher, coinPool, layout, rng, stats
   ui/      Hud
   test/    Vitest suites
 ```

@@ -10,16 +10,21 @@ async function boot(): Promise<void> {
 
   // Keep the shell light: Three.js and Rapier are only needed once the arcade
   // is ready, so load them behind the first paint.
-  const [{ App }, { Simulation }, { default: RAPIER }] = await Promise.all([
+  const [{ App }, { Simulation }, { default: RAPIER }, { SaveStore }] = await Promise.all([
     import('./app/App'),
     import('./sim/Simulation'),
     import('@dimforge/rapier3d-compat'),
+    import('./save/SaveStore'),
   ]);
 
   await RAPIER.init();
 
-  const sim = new Simulation();
-  const app = new App(canvas, sim, hudRoot);
+  // Load and validate the profile before building the sim, so a bad save can
+  // never block boot and the restored wallet is in place for the setup pass.
+  const saves = new SaveStore();
+  const loaded = saves.load();
+  const sim = new Simulation({ profile: loaded.profile });
+  const app = new App(canvas, sim, hudRoot, saves, loaded);
   app.start();
 
   bootEl.classList.add('boot--hidden');
@@ -28,6 +33,7 @@ async function boot(): Promise<void> {
   import.meta.hot?.dispose(() => {
     app.dispose();
     sim.dispose();
+    saves.dispose();
   });
 }
 

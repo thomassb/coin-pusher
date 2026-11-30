@@ -47,6 +47,8 @@ export class Hud {
   private readonly soundButton: HTMLButtonElement;
   private readonly aimButton: HTMLButtonElement;
   private readonly dropButton: HTMLButtonElement;
+  private readonly toast: HTMLElement;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(root: HTMLElement, handlers: HudHandlers) {
     root.replaceChildren();
@@ -96,7 +98,23 @@ export class Hud {
     );
 
     bottom.append(this.stats, actions);
-    root.append(top, bottom);
+
+    this.toast = document.createElement('div');
+    this.toast.className = 'hud__toast';
+    this.toast.setAttribute('role', 'status');
+    this.toast.setAttribute('aria-live', 'polite');
+
+    root.append(top, this.toast, bottom);
+  }
+
+  showToast(text: string, durationMs = 4600): void {
+    this.toast.textContent = text;
+    this.toast.classList.add('hud__toast--visible');
+    if (this.toastTimer !== null) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.toastTimer = null;
+      this.toast.classList.remove('hud__toast--visible');
+    }, durationMs);
   }
 
   update(frame: HudFrame): void {
