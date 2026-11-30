@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { machineConfig } from '../config/machineConfig';
 import { worldToLocal } from '../sim/layout';
+import { pusherCenterLocal } from '../sim/pusher';
 import { Simulation } from '../sim/Simulation';
 
 beforeAll(async () => {
@@ -114,6 +115,46 @@ describe('Simulation', () => {
     expect(Math.abs(local.x - slotX)).toBeLessThanOrEqual(
       machineConfig.drop.slotJitter + 1e-4,
     );
+    sim.dispose();
+  });
+
+  it('resets cleanly while the pusher is fully extended', () => {
+    const sim = new Simulation();
+    const extendedSteps = Math.round(
+      (machineConfig.machine.prefillSettleSec + machineConfig.pusher.cycleSec / 2) /
+        machineConfig.step,
+    );
+    for (let i = 0; i < extendedSteps; i += 1) sim.step();
+    expect(sim.faceZ).toBeCloseTo(
+      machineConfig.pusher.faceMinZ + machineConfig.pusher.stroke,
+      2,
+    );
+
+    // Record the plate pose at the start of the first setup step: it must
+    // already be retracted, before the world steps with the prefill in place.
+    const firstStepLocalZ: number[] = [];
+    const step = sim.step.bind(sim);
+    sim.step = (deltaSeconds?: number) => {
+      if (firstStepLocalZ.length === 0) {
+        firstStepLocalZ.push(worldToLocal(sim.machine.pusher.translation()).z);
+      }
+      step(deltaSeconds);
+    };
+    sim.reset();
+    sim.step = step;
+
+    expect(firstStepLocalZ.length).toBeGreaterThan(0);
+    expect(firstStepLocalZ[0]).toBeCloseTo(pusherCenterLocal(0).z, 3);
+    expect(sim.faceZ).toBeCloseTo(machineConfig.pusher.faceMinZ, 3);
+    expect(sim.stats.bedCount).toBeGreaterThan(150);
+    expect(sim.stats.bedCount).toBeLessThan(machineConfig.pool.prefill);
+    for (const coin of sim.pool.coins) {
+      if (coin.state !== 'live') continue;
+      const local = worldToLocal(coin.body.translation());
+      // Nothing launched past the front edge or stuck below the bed surface.
+      expect(local.z).toBeLessThan(machineConfig.bed.depth / 2 + 0.02);
+      expect(local.y).toBeGreaterThan(-0.02);
+    }
     sim.dispose();
   });
 

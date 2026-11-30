@@ -98,6 +98,13 @@ export class Simulation {
     this.creditsSpent = profile.session.creditsSpent;
   }
 
+  /** Teleports the kinematic plate to the retracted pose before any step. */
+  private resetPusherBody(): void {
+    const center = localToWorld(pusherCenterLocal(0));
+    this.machine.pusher.setTranslation(center, false);
+    this.machine.pusher.setNextKinematicTranslation(center);
+  }
+
   /**
    * Runs the machine before play, like an operator setting up a real pusher:
    * the first cycle compacts the loose prefill, fallen coins are cleared
@@ -105,6 +112,13 @@ export class Simulation {
    * single resting row. The player clock starts with the pusher retracted.
    */
   private runSetup(options: { resetSession: boolean; resetWallet: boolean }): void {
+    // Always start from the retracted phase. Resetting while the pusher is
+    // extended used to place the prefill inside the plate; the next step then
+    // launched coins and the front top-up made the bed look overstocked.
+    this.simTime = 0;
+    this.settleRemaining = machineConfig.machine.prefillSettleSec;
+    this.resetPusherBody();
+
     this.setup = true;
     const setupSeconds =
       machineConfig.machine.prefillSettleSec + machineConfig.pusher.cycleSec;
