@@ -22,6 +22,7 @@ import {
   type LifetimeStats,
   type SimulationProfile,
 } from './stats';
+import { decodeCoin, encodeCoin, type MachineSnapshot } from './snapshot';
 import { isDropSafe } from './timing';
 
 export interface ActiveEffect {
@@ -116,8 +117,15 @@ export class Simulation {
     this.resetFeeder(options.seed ?? 1);
 
     if (options.prefill !== false) {
-      this.pool.prefill(options.seed ?? 1);
-      this.runSetup({ resetSession: profile === undefined, resetWallet: profile === undefined });
+      if (profile?.machine && this.restoreSnapshot(profile.machine)) {
+        // A valid saved pile replaces the fresh setup and its operator coins.
+      } else {
+        this.pool.prefill(options.seed ?? 1);
+        this.runSetup({
+          resetSession: profile === undefined,
+          resetWallet: profile === undefined,
+        });
+      }
     }
   }
 
@@ -129,16 +137,78 @@ export class Simulation {
     this.creditsSpent = profile.session.creditsSpent;
   }
 
-  /** Teleports the kinematic plate to the retracted pose before any step. */
-  private resetPusherBody(): void {
-    const center = localToWorld(pusherCenterFromPhase(0));
+  /** Teleports the kinematic plate to the requested phase before any step. */
+  private resetPusherBody(phase = 0): void {
+    const center = localToWorld(pusherCenterFromPhase(phase));
     this.machine.pusher.setTranslation(center, false);
     this.machine.pusher.setNextKinematicTranslation(center);
   }
 
+  /**
+   * Restores a saved bed in the machine-local frame. Coins outside the shell
+   * and malformed tuples are dropped; an empty result falls back to setup.
+   */
+  private restoreSnapshot(snapshot: MachineSnapshot): boolean {
+    const { bed, wall, tray, pool } = machineConfig;
+    const maxX = bed.width / 2 + wall.thickness + 0.05;
+    const minZ = -bed.depth / 2 - wall.thickness - 0.05;
+    const maxZ = bed.depth / 2 + tray.depth + tray.wallThickness + 0.05;
+    const minY = tray.floorY - 0.1;
+    const maxY = machineConfig.drop.height + 0.25;
+    const limit = pool.live + pool.giant;
+
+    const coins = [];
+    for (const tuple of snapshot.coins) {
+      if (coins.length >= limit) break;
+      const coin = decodeCoin(tuple);
+      if (!coin) continue;
+      const { x, y, z } = coin.local;
+      if (Math.abs(x) > maxX || z < minZ || z > maxZ || y < minY || y > maxY) {
+        continue;
+      }
+      coins.push(coin);
+    }
+    if (coins.length === 0 || this.pool.restoreCoins(coins) === 0) return false;
+
+    const tau = Math.PI * 2;
+    this.phase = Number.isFinite(snapshot.phase)
+      ? ((snapshot.phase % tau) + tau) % tau
+      : 0;
+    this.simTime = Number.isFinite(snapshot.simTime)
+      ? Math.max(0, Math.min(1_000_000_000, snapshot.simTime))
+      : 0;
+    this.settleRemaining = 0.5;
+    this.lastDropTime = Number.NEGATIVE_INFINITY;
+    this.resetPusherBody(this.phase);
+    return true;
+  }
+
+  /** Plain data for save v2: every live coin, including one still falling. */
+  exportSnapshot(): MachineSnapshot {
+    const coins: MachineSnapshot['coins'] = [];
+    for (const coin of this.pool.coins) {
+      if (coin.state !== 'live') continue;
+      const translation = coin.body.translation();
+      const rotation = coin.body.rotation();
+      const linear = coin.body.linvel();
+      const angular = coin.body.angvel();
+      coins.push(
+        encodeCoin({
+          kind: coin.kind,
+          value: coin.value,
+          size: coin.size,
+          local: worldToLocal(translation),
+          rotation: { x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w },
+          linvel: { x: linear.x, y: linear.y, z: linear.z },
+          angvel: { x: angular.x, y: angular.y, z: angular.z },
+        }),
+      );
+    }
+    return { phase: this.phase, simTime: this.simTime, coins };
+  }
+
   /** Operator fill: a few effect coins resting on the bed before play starts. */
-  private seedStartupBonus(): void {
-    const count = Math.min(machineConfig.bonus.startupCoins, this.pool.freeCount);
+  private seedStartupBonus(): void {    const count = Math.min(machineConfig.bonus.startupCoins, this.pool.freeCount);
     if (count <= 0) return;
 
     const rng = mulberry32(0x5eed);
@@ -481,8 +551,8 @@ export class Simulation {
   }
 
   /** Plain data for the save layer; never touches storage itself. */
-  exportProfile(): SimulationProfile {
-    return {
+  exportProfile(includeSnapshot = false): SimulationProfile {
+    const profile: SimulationProfile = {
       credits: this.credits,
       session: {
         won: this.won,
@@ -494,6 +564,8 @@ export class Simulation {
       lifetime: { ...this.lifetime },
       bonus: { pity: this.pity, tripleDrops: this.tripleDrops },
     };
+    if (includeSnapshot) profile.machine = this.exportSnapshot();
+    return profile;
   }
 
   get stats(): SimulationStats {

@@ -565,7 +565,7 @@ mode records, pity and banked triple drops. Write after any change, debounced 75
 }
 ```
 
-**2. Bed snapshot (v2, planned, behind `save.snapshot`).** A true "resume the pile" save: live
+**2. Bed snapshot (v2, implemented, behind `save.snapshot`).** A true "resume the pile" save: live
 coins with `kind`, `value`, `size` (normal/giant) and mode tag, **local-frame**
 position/quaternion/velocities, pusher
 phase and sim time, plus the active mode round (kind, phase, drops used, target index, tower
@@ -1012,12 +1012,17 @@ RESET), so the table opens with the bonus layer visible. The 600-drop bonus soak
 **368 won / 110 lost**, 374 credits won / 594 spent and **66.2% credit payback**; bonus wins were
 overdrive ×3, multiplier, quake ×2, giant, shield and triple.
 
-Still to come: the bed snapshot (v2), split/shield/giant VFX polish, the bonus legend/help
-panel, and an EV/frequency pass (bonus coins can sit mid-pile for a long time in a saturated
-bed).
+Save v2 is also in: the live bed (kind/value/size, machine-local transform, velocities) plus the
+pusher phase and sim time restore before the first playable step with a 0.5 s scoring-off settle.
+Invalid coins are dropped, an oversized snapshot falls back to profile-only, and timed effects
+end on reload while pity/banked triples persist. Snapshots are written every 5 s and on
+hide/page-hide; a 157-coin bed is ~12 KB.
 
-- Save v2: `serializeState()` / `deserializeState()` for live coins (kind, value, size, local
-  transform, velocities), pusher phase and sim time; 0.5 s scoring-off settle on load;
+Still to come: split/shield/giant VFX polish, the bonus legend/help panel, and an EV/frequency
+pass.
+
+- Save v2 (implemented): `serializeState()` / `deserializeState()` for live coins (kind, value,
+  size, local transform, velocities), pusher phase and sim time; 0.5 s scoring-off settle on load;
   validation and wallet-preserving fallback. Timed effects are cleared on load.
 - Bonus model: seven kinds; seeded weighted roll with pity and a 6-coin bed cap; banked triple
   drops; per-coin value; `creditsWon`/`creditsSpent`; phase-based pusher rate; quake impulse;

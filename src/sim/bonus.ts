@@ -22,6 +22,19 @@ export const BONUS_KINDS: readonly BonusKind[] = [
   'giant',
 ];
 
+/** Serialization order for coin kinds in the bed snapshot. */
+export const COIN_KINDS: readonly CoinKind[] = ['normal', ...BONUS_KINDS];
+
+export function coinKindIndex(kind: CoinKind): number {
+  const index = COIN_KINDS.indexOf(kind);
+  return index < 0 ? 0 : index;
+}
+
+export function coinKindFromIndex(index: number): CoinKind | null {
+  if (!Number.isInteger(index) || index < 0 || index >= COIN_KINDS.length) return null;
+  return COIN_KINDS[index];
+}
+
 export interface BonusRoll {
   kind: BonusKind | null;
   pity: number;

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { machineConfig } from '../config/machineConfig';
 import { worldToLocal } from '../sim/layout';
-import { pusherCenterLocal } from '../sim/pusher';
+import { faceZFromPhase, pusherCenterLocal } from '../sim/pusher';
 import { Simulation } from '../sim/Simulation';
 
 beforeAll(async () => {
@@ -177,6 +177,105 @@ describe('Simulation', () => {
     sim.reset();
     expect(sim.stats.bonusOnBed).toBe(machineConfig.bonus.startupCoins);
     sim.dispose();
+  });
+
+  it('restores a saved bed with its bonus coins and phase', () => {
+    const source = new Simulation({ seed: 5 });
+    for (let i = 0; i < 180; i += 1) source.step();
+    const snapshot = source.exportSnapshot();
+    const expectedBed = source.stats.bedCount;
+    const expectedBonus = source.stats.bonusOnBed;
+    expect(snapshot.coins.length).toBe(expectedBed);
+    expect(expectedBonus).toBeGreaterThan(0);
+    source.dispose();
+
+    const target = new Simulation({
+      profile: {
+        credits: 77,
+        session: { won: 3, lost: 1, dropped: 8, creditsWon: 3, creditsSpent: 8 },
+        lifetime: {
+          won: 30,
+          lost: 5,
+          dropped: 60,
+          creditsWon: 30,
+          creditsSpent: 60,
+          bestSessionWon: 9,
+        },
+        bonus: { pity: 4, tripleDrops: 1 },
+        machine: snapshot,
+      },
+    });
+
+    expect(target.stats.credits).toBe(77);
+    expect(target.stats.won).toBe(3);
+    expect(target.stats.steps).toBe(0);
+    expect(target.stats.bedCount).toBe(expectedBed);
+    expect(target.stats.bonusOnBed).toBe(expectedBonus);
+    expect(target.pity).toBe(4);
+    expect(target.tripleDrops).toBe(1);
+    expect(target.faceZ).toBeCloseTo(faceZFromPhase(snapshot.phase), 6);
+    target.dispose();
+  });
+
+  it('restores giant coins with their collider size and value', () => {
+    const source = new Simulation({ prefill: false });
+    const giant = source.pool.drop(0, 0, {
+      giant: true,
+      value: machineConfig.bonus.giant.value,
+    });
+    expect(giant).not.toBeNull();
+    const snapshot = source.exportSnapshot();
+    source.dispose();
+
+    const target = new Simulation({
+      profile: {
+        credits: 10,
+        session: { won: 0, lost: 0, dropped: 0, creditsWon: 0, creditsSpent: 0 },
+        lifetime: {
+          won: 0,
+          lost: 0,
+          dropped: 0,
+          creditsWon: 0,
+          creditsSpent: 0,
+          bestSessionWon: 0,
+        },
+        bonus: { pity: 0, tripleDrops: 0 },
+        machine: snapshot,
+      },
+    });
+
+    const restored = target.pool.coins.find(
+      (coin) => coin.state === 'live' && coin.size === 'giant',
+    );
+    expect(restored).toBeDefined();
+    expect(restored!.value).toBe(machineConfig.bonus.giant.value);
+    expect(target.stats.bedCount).toBe(1);
+    target.dispose();
+  });
+
+  it('falls back to a fresh setup when the saved bed is empty', () => {
+    const target = new Simulation({
+      profile: {
+        credits: 50,
+        session: { won: 0, lost: 0, dropped: 0, creditsWon: 0, creditsSpent: 0 },
+        lifetime: {
+          won: 0,
+          lost: 0,
+          dropped: 0,
+          creditsWon: 0,
+          creditsSpent: 0,
+          bestSessionWon: 0,
+        },
+        bonus: { pity: 0, tripleDrops: 0 },
+        machine: { phase: 0, simTime: 0, coins: [] },
+      },
+    });
+
+    expect(target.stats.credits).toBe(50);
+    expect(target.stats.steps).toBeGreaterThan(0);
+    expect(target.stats.bedCount).toBeGreaterThan(145);
+    expect(target.stats.bonusOnBed).toBe(machineConfig.bonus.startupCoins);
+    target.dispose();
   });
 
   it('brings a dropped coin to rest on the bed', () => {

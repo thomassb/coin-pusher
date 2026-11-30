@@ -69,6 +69,11 @@ to `main` (and on manual `workflow_dispatch`). One-time setup in the repository:
   flushed on page hide; corrupt JSON keeps a `coinpusher.save.bad` copy, newer versions keep the
   wallet and show a notice, and blocked/absent storage falls back to a session-only game.
   `Shift`+`R` clears the profile after a confirm.
+- Save v2 bed snapshot: every live coin (kind, value, size, machine-local transform and
+  velocities) plus the pusher phase/sim time is restored before the first playable step with a
+  0.5 s scoring-off settle. Snapshots are written every 5 s and on hide/page-hide; invalid coins
+  are dropped, an oversized snapshot falls back to profile-only, and timed effects end on load
+  while pity and banked triples persist.
   DROP is disabled when the wallet cannot cover the next coin.
 - Touch: tap the bed (or DROP) to release; a drag only aims in the AIM debug mode, so it never
   drops by accident. Short haptic tick on successful drops where the browser supports it.
@@ -106,9 +111,9 @@ src/
 
 ## Next
 
-M7 is in progress: the profile save and the full bonus core (seven kinds, all effects, tints,
-glyphs, banner/effect tray, stingers) are implemented. The 600-drop bonus soak completes with
-**368 won / 110 lost**, 374 credits won / 594 spent and **66.2% credit payback**, inside the
-55–75% target. Remaining in M7: the save-v2 bed snapshot, split/shield/giant VFX polish, the
-bonus legend, and an EV/frequency pass. M8 then adds the Tower and Target Coin game modes on the
-same machine.
+M7 is in progress: the profile save, save-v2 bed snapshot and the full bonus core (seven kinds,
+all effects, tints, glyphs, banner/effect tray, stingers) are implemented. The 600-drop bonus
+soak completes with **368 won / 110 lost**, 374 credits won / 594 spent and **66.2% credit
+payback**, inside the 55–75% target. Remaining in M7: split/shield/giant VFX polish, the bonus
+legend, and an EV/frequency pass. M8 then adds the Tower and Target Coin game modes on the same
+machine.

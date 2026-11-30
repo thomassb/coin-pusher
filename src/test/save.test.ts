@@ -10,6 +10,7 @@ import {
   type SaveProfile,
 } from '../save/profile';
 import { SaveStore, type PendingProfile, type StorageLike } from '../save/SaveStore';
+import type { CoinTuple } from '../sim/snapshot';
 
 class MemoryStorage implements StorageLike {
   readonly map = new Map<string, string>();
@@ -46,6 +47,92 @@ describe('SaveStore', () => {
     expect(loaded.profile.version).toBe(SAVE_VERSION);
     expect(loaded.profile.credits).toBe(machineConfig.credits.start);
     expect(loaded.profile.settings.snapshot).toBe(true);
+  });
+
+  it('migrates a v1 profile without inventing a bed snapshot', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      SAVE_KEY,
+      JSON.stringify({
+        version: 1,
+        credits: 42,
+        bonus: { pity: 3, tripleDrops: 1 },
+        settings: { muted: true },
+      }),
+    );
+
+    const loaded = new SaveStore({ storage }).load();
+
+    expect(loaded.notice).toBe('restored');
+    expect(loaded.profile.version).toBe(SAVE_VERSION);
+    expect(loaded.profile.credits).toBe(42);
+    expect(loaded.profile.bonus.pity).toBe(3);
+    expect(loaded.profile.settings.muted).toBe(true);
+    expect(loaded.profile.machine).toBeUndefined();
+  });
+
+  it('restores a v2 bed snapshot and drops malformed coins', () => {
+    const storage = new MemoryStorage();
+    const valid = [1, 1, 0, 0.1, 0.02, 0.3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+    const badKind = [99, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+    const badQuaternion = [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    storage.setItem(
+      SAVE_KEY,
+      JSON.stringify({
+        version: 2,
+        credits: 9,
+        machine: { phase: 1.25, simTime: 6, coins: [valid, badKind, badQuaternion] },
+      }),
+    );
+
+    const loaded = new SaveStore({ storage }).load();
+
+    expect(loaded.notice).toBe('restored');
+    expect(loaded.profile.machine?.phase).toBe(1.25);
+    expect(loaded.profile.machine?.simTime).toBe(6);
+    expect(loaded.profile.machine?.coins).toHaveLength(1);
+    expect(loaded.profile.machine?.coins[0][0]).toBe(1);
+  });
+
+  it('discards the bed from a newer save but keeps the wallet', () => {
+    const storage = new MemoryStorage();
+    const valid = [1, 1, 0, 0.1, 0.02, 0.3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+    storage.setItem(
+      SAVE_KEY,
+      JSON.stringify({
+        version: SAVE_VERSION + 1,
+        credits: 123,
+        machine: { phase: 0, simTime: 0, coins: [valid] },
+      }),
+    );
+
+    const loaded = new SaveStore({ storage }).load();
+
+    expect(loaded.notice).toBe('newer');
+    expect(loaded.profile.credits).toBe(123);
+    expect(loaded.profile.machine).toBeUndefined();
+  });
+
+  it('falls back to a profile-only save when the snapshot is oversized', () => {
+    const storage = new MemoryStorage();
+    const store = new SaveStore({ storage, debounceMs: 1 });
+    const coins = Array.from(
+      { length: 3000 },
+      () =>
+        [1, 1, 0, 0.123456789, 0.123456789, 0.123456789, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0] as unknown as CoinTuple,
+    );
+    store.schedule(
+      pending({
+        credits: 64,
+        machine: { phase: 0, simTime: 0, coins },
+      }),
+    );
+    store.flush();
+
+    const saved = JSON.parse(storage.getItem(SAVE_KEY)!) as SaveProfile;
+    expect(saved.credits).toBe(64);
+    expect(saved.machine).toBeUndefined();
+    expect((storage.getItem(SAVE_KEY) ?? '').length).toBeLessThanOrEqual(64 * 1024);
   });
 
   it('restores a validated profile', () => {

@@ -1,4 +1,5 @@
 import { machineConfig } from '../config/machineConfig';
+import { decodeCoin, encodeCoin, type MachineSnapshot } from '../sim/snapshot';
 import {
   emptyBonus,
   emptyLifetime,
@@ -8,7 +9,7 @@ import {
   type SessionStats,
 } from '../sim/stats';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const SAVE_KEY = 'coinpusher.save';
 export const LEGACY_MUTE_KEY = 'coinpusher.muted';
 export const SAVE_MAX_BYTES = 64 * 1024;
@@ -41,6 +42,8 @@ export interface SaveProfile {
   settings: SaveSettings;
   mode: SaveMode;
   bonus: BonusProfile;
+  /** Save v2: the live bed; absent for a fresh setup. */
+  machine?: MachineSnapshot;
 }
 
 const MAX_COUNTER = 1_000_000_000;
@@ -137,6 +140,27 @@ export interface ParsedSave {
   notice: 'restored' | 'newer';
 }
 
+function machine(value: unknown): MachineSnapshot | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const source = value as Record<string, unknown>;
+  const phase =
+    typeof source.phase === 'number' && Number.isFinite(source.phase) ? source.phase : 0;
+  const simTime =
+    typeof source.simTime === 'number' && Number.isFinite(source.simTime)
+      ? Math.max(0, Math.min(1_000_000_000, source.simTime))
+      : 0;
+  const rawCoins = Array.isArray(source.coins) ? source.coins : [];
+  const limit = machineConfig.pool.live + machineConfig.pool.giant;
+  const coins: MachineSnapshot['coins'] = [];
+  for (const raw of rawCoins) {
+    if (coins.length >= limit) break;
+    const coin = decodeCoin(raw);
+    if (coin) coins.push(encodeCoin(coin));
+  }
+  if (coins.length === 0) return undefined;
+  return { phase, simTime, coins };
+}
+
 /**
  * Validates untrusted JSON. Returns null when the document is unusable, so the
  * caller can keep a `.bad` copy and boot a fresh profile.
@@ -149,19 +173,20 @@ export function parseProfile(value: unknown, savedAt: number): ParsedSave | null
     return null;
   }
 
-  return {
-    profile: {
-      version: SAVE_VERSION,
-      savedAt,
-      credits: counter(source.credits, machineConfig.credits.start),
-      session: session(source.session),
-      lifetime: lifetime(source.lifetime),
-      settings: settings(source.settings),
-      mode: mode(source.mode),
-      bonus: bonus(source.bonus),
-    },
-    notice: version > SAVE_VERSION ? 'newer' : 'restored',
+  const newer = version > SAVE_VERSION;
+  const profile: SaveProfile = {
+    version: SAVE_VERSION,
+    savedAt,
+    credits: counter(source.credits, machineConfig.credits.start),
+    session: session(source.session),
+    lifetime: lifetime(source.lifetime),
+    settings: settings(source.settings),
+    mode: mode(source.mode),
+    bonus: bonus(source.bonus),
   };
+  if (!newer && version >= 2) profile.machine = machine(source.machine);
+
+  return { profile, notice: newer ? 'newer' : 'restored' };
 }
 
 export function serializeProfile(profile: SaveProfile): string {

@@ -4,6 +4,7 @@ import { machineConfig } from '../config/machineConfig';
 import type { BonusKind, CoinKind } from './bonus';
 import { groupQuaternion, localToWorld, worldToLocal, type Vec3 } from './layout';
 import { mulberry32 } from './rng';
+import type { SnapshotCoin } from './snapshot';
 
 export type CoinState = 'hidden' | 'live' | 'won' | 'lost';
 export type CoinSize = 'normal' | 'giant';
@@ -238,6 +239,27 @@ export class CoinPool {
     if (index === undefined) return null;
     this.place(index, local, false, { kind, value });
     return this.coins[index];
+  }
+
+  /** Rebuilds a saved bed; invalid or excess coins are simply skipped. */
+  restoreCoins(coins: SnapshotCoin[]): number {
+    let restored = 0;
+    for (const snapshot of coins) {
+      const list = snapshot.size === 'giant' ? this.freeGiant : this.free;
+      const index = list.pop();
+      if (index === undefined) continue;
+      this.place(index, snapshot.local, false, {
+        kind: snapshot.kind,
+        value: snapshot.value,
+        size: snapshot.size,
+      });
+      const coin = this.coins[index];
+      coin.body.setRotation(snapshot.rotation, false);
+      coin.body.setLinvel(snapshot.linvel, true);
+      coin.body.setAngvel(snapshot.angvel, true);
+      restored += 1;
+    }
+    return restored;
   }
 
   /**

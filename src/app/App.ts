@@ -70,6 +70,7 @@ export class App {
   private aimMode = false;
   private lastWon = 0;
   private lastFaceZ = 0;
+  private snapshotElapsedMs = 0;
   private cascade = 0;
   private cascadeUntil = 0;
   private shakeUntil = 0;
@@ -154,6 +155,7 @@ export class App {
         this.lastWon = 0;
         this.cascade = 0;
         this.cascadeUntil = 0;
+        this.snapshotElapsedMs = 0;
         this.aimOverlay.update(this.slotPreviewX(), this.sim.faceZ);
         this.machine.updatePusher(this.sim.faceZ);
         this.machine.updateFeederSlot(this.sim.nextSlot);
@@ -269,6 +271,14 @@ export class App {
       this.hudElapsedMs = 0;
       this.refreshHud();
     }
+
+    if (this.settings.snapshot) {
+      this.snapshotElapsedMs += frameDelta * 1000;
+      if (this.snapshotElapsedMs >= 5000) {
+        this.snapshotElapsedMs = 0;
+        this.scheduleSave();
+      }
+    }
   };
 
   private tryDrop(): boolean {
@@ -350,7 +360,7 @@ export class App {
   private scheduleSave(): void {
     this.saves.schedule({
       version: SAVE_VERSION,
-      ...this.sim.exportProfile(),
+      ...this.sim.exportProfile(this.settings.snapshot),
       settings: { ...this.settings },
       mode: this.mode,
     });
@@ -388,6 +398,7 @@ export class App {
     this.lastWon = 0;
     this.cascade = 0;
     this.cascadeUntil = 0;
+    this.snapshotElapsedMs = 0;
     this.aimOverlay.update(this.slotPreviewX(), this.sim.faceZ);
     this.machine.updatePusher(this.sim.faceZ);
     this.machine.updateFeederSlot(this.sim.nextSlot);
@@ -526,6 +537,7 @@ export class App {
         this.lastWon = 0;
         this.cascade = 0;
         this.cascadeUntil = 0;
+        this.snapshotElapsedMs = 0;
         this.aimOverlay.update(this.slotPreviewX(), this.sim.faceZ);
         this.machine.updatePusher(this.sim.faceZ);
         this.machine.updateFeederSlot(this.sim.nextSlot);
@@ -546,10 +558,12 @@ export class App {
     this.loop.reset();
     this.qualityGovernor.resetBudget();
     this.lastFrameMs = null;
+    this.scheduleSave();
     this.saves.flush();
   };
 
   private readonly onPageHide = (): void => {
+    this.scheduleSave();
     this.saves.flush();
   };
 

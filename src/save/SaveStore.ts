@@ -158,7 +158,12 @@ export class SaveStore {
     this.pending = null;
     if (!pending || !this.persistent) return;
 
-    const json = serializeProfile({ ...pending, savedAt: this.now() });
+    const savedAt = this.now();
+    let json = serializeProfile({ ...pending, savedAt });
+    if (json.length > SAVE_MAX_BYTES) {
+      // Bed snapshot too large: keep the profile and drop the pile.
+      json = serializeProfile({ ...pending, machine: undefined, savedAt });
+    }
     if (json.length > SAVE_MAX_BYTES) return;
 
     try {

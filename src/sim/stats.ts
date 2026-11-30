@@ -17,12 +17,16 @@ export interface BonusProfile {
   tripleDrops: number;
 }
 
+import type { MachineSnapshot } from './snapshot';
+
 /** Everything the simulation owns that survives a reload. */
 export interface SimulationProfile {
   credits: number;
   session: SessionStats;
   lifetime: LifetimeStats;
   bonus: BonusProfile;
+  /** Optional bed snapshot; omitted for a fresh setup. */
+  machine?: MachineSnapshot;
 }
 
 export function emptySession(): SessionStats {
