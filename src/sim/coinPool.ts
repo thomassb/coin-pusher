@@ -232,6 +232,14 @@ export class CoinPool {
     return dropped;
   }
 
+  /** Places a bonus coin directly on the bed, e.g. the operator's setup fill. */
+  placeBonus(kind: BonusKind, value: number, local: Vec3): Coin | null {
+    const index = this.free.pop();
+    if (index === undefined) return null;
+    this.place(index, local, false, { kind, value });
+    return this.coins[index];
+  }
+
   /**
    * Advances timers and scoring. Credits and won-coin details are applied by
    * `Simulation`; the pool stays renderer-free and event-free.

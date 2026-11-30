@@ -187,6 +187,11 @@ the next placements (giant). The base chance is **8%**, with a
 pity timer after **30 dry drops**, and at most **6 bonus coins live on the bed**; over the cap,
 the roll resolves to a normal coin. All effects are positive in v1 — no penalty coins.
 
+Like an operator stocking a real machine, setup places **three non-split effect coins** on top of
+the compacted bed before the first drop. They count toward the six-coin cap, use the normal
+bodies, and are restocked on RESET; split is excluded so the opening bed cannot grow coins
+before the player acts.
+
 | Bonus coin | Colour / mark | Fires when | Effect |
 |---|---|---|---|
 | **Four-coin split** | teal · four pips | settles on the bed for 0.25 s | becomes four normal coins in a 2×2 cluster (≈10 cm centres, ≥2 mm clearance); if the pool has fewer than 3 free slots, pay 3 credits instead |
@@ -710,6 +715,7 @@ export const machineConfig = {
   credits: { start: 100, dropCost: 1, winReward: 1, refill: 100 },
   bonus: {
     enabled: true,
+    startupCoins: 3,
     dropChance: 0.08,
     pityDrops: 30,
     bedCap: 6,
@@ -1000,9 +1006,11 @@ The bonus core is in: all seven kinds with a seeded weighted roll, pity and 6-co
 per-coin values; `creditsWon`/`creditsSpent`; phase-based pusher with overdrive; banked triple
 drops; physical split clusters; capped quake impulses; gutter gate colliders for the shield;
 separate giant bodies (2× size, 8× mass, 2 credits, 6 drops/8 s); per-instance tints, floating
-glyph sprites, HUD banner/effect tray and a distinct stinger per kind. The 600-drop bonus soak
-terminates at 438 drops (pool full) with **227 won / 52 lost**, 231 credits won / 438 spent and
-**55.7% credit payback**; bonus wins were overdrive ×2, shield and multiplier.
+glyph sprites, HUD banner/effect tray and a distinct stinger per kind. The operator setup also
+stocks **three non-split effect coins** on top of the bed before the first drop (restocked on
+RESET), so the table opens with the bonus layer visible. The 600-drop bonus soak completes with
+**368 won / 110 lost**, 374 credits won / 594 spent and **66.2% credit payback**; bonus wins were
+overdrive ×3, multiplier, quake ×2, giant, shield and triple.
 
 Still to come: the bed snapshot (v2), split/shield/giant VFX polish, the bonus legend/help
 panel, and an EV/frequency pass (bonus coins can sit mid-pile for a long time in a saturated

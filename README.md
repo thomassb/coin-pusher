@@ -49,6 +49,8 @@ to `main` (and on manual `workflow_dispatch`). One-time setup in the repository:
   during setup, plus 12 reserved giant bodies; round-cylinder colliders; CCD on drop;
   velocity/force reset and reject/refund when full.
 - Bonus coins (M7): seven kinds with a seeded 8% roll, a 30-drop pity timer and a 6-coin bed cap.
+  The operator setup stocks **three non-split effect coins** on top of the bed before the first
+  drop (restocked on RESET), so play opens with the bonus layer visible.
   Split settles into a 2×2 cluster, multiplier pays 5, triple banks three 3-coin releases,
   overdrive speeds the phase-based pusher ×2.4 for 8 s, earthquake applies one capped radial
   impulse, gutter shield raises physical gates for 10 s, and giant coins make the next six
@@ -105,8 +107,8 @@ src/
 ## Next
 
 M7 is in progress: the profile save and the full bonus core (seven kinds, all effects, tints,
-glyphs, banner/effect tray, stingers) are implemented. The 600-drop bonus soak terminates at
-438 drops (pool full) with **227 won / 52 lost**, 231 credits won / 438 spent and **55.7% credit
-payback**, inside the 55–75% target. Remaining in M7: the save-v2 bed snapshot, split/shield/giant
-VFX polish, the bonus legend, and an EV/frequency pass for bonuses that sit mid-pile. M8 then
-adds the Tower and Target Coin game modes on the same machine.
+glyphs, banner/effect tray, stingers) are implemented. The 600-drop bonus soak completes with
+**368 won / 110 lost**, 374 credits won / 594 spent and **66.2% credit payback**, inside the
+55–75% target. Remaining in M7: the save-v2 bed snapshot, split/shield/giant VFX polish, the
+bonus legend, and an EV/frequency pass. M8 then adds the Tower and Target Coin game modes on the
+same machine.

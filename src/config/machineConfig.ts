@@ -109,6 +109,8 @@ export const machineConfig = {
 
   bonus: {
     enabled: true,
+    /** Operator-stocked bonus coins on the bed before the first drop. */
+    startupCoins: 3,
     dropChance: 0.08,
     pityDrops: 30,
     bedCap: 6,

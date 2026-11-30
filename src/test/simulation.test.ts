@@ -21,6 +21,7 @@ describe('Simulation', () => {
     expect(sim.won).toBe(0);
     expect(sim.lost).toBe(0);
     expect(sim.dropped).toBe(0);
+    expect(sim.stats.bonusOnBed).toBe(machineConfig.bonus.startupCoins);
     expect(sim.faceZ).toBeCloseTo(machineConfig.pusher.faceMinZ, 3);
     sim.dispose();
   });
@@ -154,6 +155,27 @@ describe('Simulation', () => {
       expect(local.z).toBeLessThan(machineConfig.bed.depth / 2 + 0.02);
       expect(local.y).toBeGreaterThan(-0.02);
     }
+    sim.dispose();
+  });
+
+  it('stocks the starting bed with operator bonus coins and restocks on reset', () => {
+    const sim = new Simulation();
+    expect(sim.stats.bonusOnBed).toBe(machineConfig.bonus.startupCoins);
+
+    const bonusCoins = sim.pool.coins.filter(
+      (coin) => coin.state === 'live' && coin.kind !== 'normal',
+    );
+    const kinds = new Set(bonusCoins.map((coin) => coin.kind));
+    expect(kinds.size).toBe(bonusCoins.length);
+    expect(kinds.has('split')).toBe(false);
+    for (const coin of bonusCoins) {
+      const local = worldToLocal(coin.body.translation());
+      expect(local.z).toBeGreaterThan(0);
+      expect(local.y).toBeGreaterThan(0);
+    }
+
+    sim.reset();
+    expect(sim.stats.bonusOnBed).toBe(machineConfig.bonus.startupCoins);
     sim.dispose();
   });
 

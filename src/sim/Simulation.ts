@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { World } from '@dimforge/rapier3d-compat';
 import { machineConfig } from '../config/machineConfig';
 import {
+  BONUS_KINDS,
   rollBonus,
   timedEffect,
   type BonusKind,
@@ -135,6 +136,29 @@ export class Simulation {
     this.machine.pusher.setNextKinematicTranslation(center);
   }
 
+  /** Operator fill: a few effect coins resting on the bed before play starts. */
+  private seedStartupBonus(): void {
+    const count = Math.min(machineConfig.bonus.startupCoins, this.pool.freeCount);
+    if (count <= 0) return;
+
+    const rng = mulberry32(0x5eed);
+    const kinds = BONUS_KINDS.filter((kind) => kind !== 'split');
+    for (let i = kinds.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rng() * (i + 1));
+      [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
+    }
+
+    for (let i = 0; i < count; i += 1) {
+      const kind = kinds[i % kinds.length];
+      const value =
+        kind === 'multiplier' ? machineConfig.bonus.multiplier.value : 1;
+      const x = -0.3 + (0.6 * (i + 0.5)) / count + (rng() - 0.5) * 0.02;
+      const z = 0.1 + rng() * 0.25;
+      const y = 0.09 + rng() * 0.03;
+      this.pool.placeBonus(kind, value, { x, y, z });
+    }
+  }
+
   /**
    * Runs the machine before play, like an operator setting up a real pusher:
    * the first cycle compacts the loose prefill, fallen coins are cleared
@@ -162,6 +186,7 @@ export class Simulation {
 
     const cleared = this.pool.clearOffBed();
     this.pool.topUpFront(cleared);
+    this.seedStartupBonus();
     this.simTime = 0;
     this.settleRemaining = 0;
     this.lastDropTime = Number.NEGATIVE_INFINITY;
