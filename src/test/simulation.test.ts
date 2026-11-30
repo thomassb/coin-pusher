@@ -26,6 +26,14 @@ describe('Simulation', () => {
     sim.dispose();
   });
 
+  it('leaves the bed bonus-free when the bonus layer is disabled', () => {
+    const sim = new Simulation({ bonus: false });
+    expect(sim.stats.bonusOnBed).toBe(0);
+    expect(sim.drop(0)).toBe(true);
+    expect(sim.stats.bonusOnBed).toBe(0);
+    sim.dispose();
+  });
+
   it('spends, rejects cooldown, inserts and resets credits', () => {
     const sim = new Simulation({ prefill: false });
     const start = machineConfig.credits.start;

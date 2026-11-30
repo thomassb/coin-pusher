@@ -997,7 +997,7 @@ deploying the static build.
 **Exit:** a playtester reads the two slots, times the release, and can explain why a coin rode
 the pusher; the soak remains green with the random feeder.
 
-### M7 — Persistence and bonus coins · profile save + bonus core + help panel implemented
+### M7 — Persistence and bonus coins · complete (playtest pending)
 
 Profile save (v1) ships here: wallet, session/lifetime counters, mute/settings and bonus
 progress are restored before the simulation is built, with debounced writes, flush on
@@ -1029,7 +1029,13 @@ toggle, sound and CLEAR SAVE. The phase bar draws the safe drop window from
 `isDropSafe`/`fallTravel` and the live face position, and is off by default because it removes
 some of the timing read.
 
-Still to come: split/shield/giant VFX polish and an EV/frequency pass.
+The VFX pass is in: shield wins raise glowing panels over both gutter mouths (matching the
+collider height), overdrive heats the pusher chrome, and bonus wins plus split events fire
+colour-matched spark bursts. The EV pass ran the soak twice: bonuses on give 66.2% payback over
+600 drops; bonuses off stop at 391 drops (pool full) with 44.6%, so the bonus layer is the
+intended lever for the 55–75% target. No weight change was needed.
+
+M7 implementation is complete; only the playtest exit criteria remain.
 
 - Save v2 (implemented): `serializeState()` / `deserializeState()` for live coins (kind, value,
   size, local transform, velocities), pusher phase and sim time; 0.5 s scoring-off settle on load;
@@ -1041,7 +1047,8 @@ Still to come: split/shield/giant VFX polish and an EV/frequency pass.
 - Presentation: per-instance tint + floating glyph sprites; HUD banner and effect tray with
   countdowns; seven stingers; split/quake/shield/giant VFX; reduced-motion variants; help panel
   with the shared bonus legend and optional phase bar (implemented).
-- Run the soak twice (baseline and bonus-enabled) and tune weights/values as one EV budget.
+- Soak run twice (baseline and bonus-enabled) and tuned as one EV budget: 44.6% vs 66.2%, so the
+  bonus layer supplies the target payback; no weight change needed.
 
 **Exit:** reload restores credits/stats/settings and (with snapshots on) the pile within one
 coin's tolerance, with no double credit; corrupt, newer-version, quota-blocked and

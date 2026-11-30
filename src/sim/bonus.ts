@@ -58,8 +58,13 @@ function pickKind(rng: () => number): BonusKind {
  * One roll per paid release. Pity forces a bonus after the configured dry
  * streak, and the bed cap resolves to a normal coin (without resetting pity).
  */
-export function rollBonus(rng: () => number, pity: number, bonusOnBed: number): BonusRoll {
-  const { enabled, dropChance, pityDrops, bedCap } = machineConfig.bonus;
+export function rollBonus(
+  rng: () => number,
+  pity: number,
+  bonusOnBed: number,
+  enabled: boolean = machineConfig.bonus.enabled,
+): BonusRoll {
+  const { dropChance, pityDrops, bedCap } = machineConfig.bonus;
   if (!enabled) return { kind: null, pity };
 
   if (bonusOnBed >= bedCap) {

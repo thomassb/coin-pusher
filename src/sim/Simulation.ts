@@ -63,6 +63,8 @@ export interface SimulationOptions {
   prefill?: boolean;
   seed?: number;
   profile?: SimulationProfile;
+  /** Override `machineConfig.bonus.enabled`, e.g. for a baseline soak. */
+  bonus?: boolean;
 }
 
 /**
@@ -85,6 +87,7 @@ export class Simulation {
   pity = 0;
   tripleDrops = 0;
 
+  private readonly bonusEnabled: boolean;
   private simTime = 0;
   private settleRemaining: number;
   private lastDropTime = Number.NEGATIVE_INFINITY;
@@ -101,6 +104,7 @@ export class Simulation {
 
   constructor(options: SimulationOptions = {}) {
     this.fixedStep = machineConfig.step;
+    this.bonusEnabled = options.bonus ?? machineConfig.bonus.enabled;
     this.world = new RAPIER.World({ x: 0, y: machineConfig.gravity, z: 0 });
     this.world.timestep = this.fixedStep;
     this.world.integrationParameters.numSolverIterations = 8;
@@ -208,7 +212,9 @@ export class Simulation {
   }
 
   /** Operator fill: a few effect coins resting on the bed before play starts. */
-  private seedStartupBonus(): void {    const count = Math.min(machineConfig.bonus.startupCoins, this.pool.freeCount);
+  private seedStartupBonus(): void {
+    if (!this.bonusEnabled) return;
+    const count = Math.min(machineConfig.bonus.startupCoins, this.pool.freeCount);
     if (count <= 0) return;
 
     const rng = mulberry32(0x5eed);
@@ -474,7 +480,12 @@ export class Simulation {
     if (this.effects.has('giant')) return this.dropGiant(x, advanceSlot);
 
     if (this.pool.freeCount <= 0) return false;
-    const roll = rollBonus(this.bonusRng, this.pity, this.pool.bonusCount);
+    const roll = rollBonus(
+      this.bonusRng,
+      this.pity,
+      this.pool.bonusCount,
+      this.bonusEnabled,
+    );
     this.pity = roll.pity;
     const value =
       roll.kind === 'multiplier' ? machineConfig.bonus.multiplier.value : 1;

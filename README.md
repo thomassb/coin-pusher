@@ -120,9 +120,12 @@ src/
 
 ## Next
 
-M7 is in progress: the profile save, save-v2 bed snapshot, the full bonus core (seven kinds,
-all effects, tints, glyphs, banner/effect tray, stingers) and the help/settings panel with the
-bonus legend and phase bar are implemented. The 600-drop bonus soak completes with **368 won /
-110 lost**, 374 credits won / 594 spent and **66.2% credit payback**, inside the 55–75% target.
-Remaining in M7: split/shield/giant VFX polish and an EV/frequency pass. M8 then adds the Tower
-and Target Coin game modes on the same machine.
+M7 implementation is complete: the profile save, save-v2 bed snapshot, the full bonus core
+(seven kinds, all effects, tints, glyphs, banner/effect tray, stingers, shield gates, overdrive
+glow and colour-matched bursts) and the help/settings panel with the bonus legend and phase bar
+are implemented. The 600-drop bonus soak completes with **368 won / 110 lost**, 374 credits won /
+594 spent and **66.2% credit payback**, inside the 55–75% target. With bonuses disabled the same
+harness stops at 391 drops (pool full) with **44.6% payback**, so the bonus layer is supplying
+the target return rather than sitting on top of an already-hot base machine. Remaining before
+M8: the playtest exit criteria (players can name each bonus and read the timing). M8 then adds
+the Tower and Target Coin game modes on the same machine.

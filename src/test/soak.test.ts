@@ -10,6 +10,7 @@ const DROPS =
   Number.isFinite(requestedDrops) && requestedDrops > 0
     ? Math.floor(requestedDrops)
     : 600;
+const BONUS_ENABLED = process.env.SOAK_BONUS !== '0';
 const WARMUP_DROPS = 50;
 const DROP_INTERVAL_SEC = 0.4;
 const STEPS_PER_DROP = Math.round(DROP_INTERVAL_SEC / machineConfig.step);
@@ -24,7 +25,7 @@ describe('headless soak', () => {
   it(
     'stays finite, contained and keeps the pool flowing',
     () => {
-      const sim = new Simulation({ prefill: true, seed: 7 });
+      const sim = new Simulation({ prefill: true, seed: 7, bonus: BONUS_ENABLED });
       const stepTimes: number[] = [];
       const rows = [
         'drop_index,won,lost,credits_won,credits_spent,bed_count,bonus_bed,top_carry',
@@ -170,7 +171,7 @@ describe('headless soak', () => {
         `${sim.dropped},${sim.won},${sim.lost},${sim.creditsWon},${sim.creditsSpent},${sim.stats.bedCount},${sim.stats.bonusOnBed},${sim.stats.topCarry}`,
       );
       rows.push(
-        `# payback=${(payback * 100).toFixed(1)}% bonusWins=${JSON.stringify(Object.fromEntries(bonusWins))} effects=${JSON.stringify(Object.fromEntries(effectStarts))}`,
+        `# payback=${(payback * 100).toFixed(1)}% bonus=${BONUS_ENABLED} bonusWins=${JSON.stringify(Object.fromEntries(bonusWins))} effects=${JSON.stringify(Object.fromEntries(effectStarts))}`,
       );
       const bonusPositions = sim.pool.coins
         .filter((coin) => coin.state === 'live' && coin.kind !== 'normal')
@@ -187,7 +188,7 @@ describe('headless soak', () => {
           `drops=${sim.dropped} attempts=${attempts}`,
           `won=${sim.won} lost=${sim.lost} bed=${sim.stats.bedCount} bonus=${sim.stats.bonusOnBed} carry=${sim.stats.topCarry} free=${sim.stats.free}`,
           `creditsWon=${sim.creditsWon} creditsSpent=${sim.creditsSpent}`,
-          `payback=${(payback * 100).toFixed(1)}% (target 55–75%)`,
+          `payback=${(payback * 100).toFixed(1)}% (target 55–75%) bonus=${BONUS_ENABLED}`,
           `p50=${p50.toFixed(2)}ms p95=${p95.toFixed(2)}ms`,
           `finite=${finiteViolations} bounds=${boundsViolations} stuck=${stuckViolations}`,
           `bonusWins=${JSON.stringify(Object.fromEntries(bonusWins))} effects=${JSON.stringify(Object.fromEntries(effectStarts))}`,
