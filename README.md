@@ -1,0 +1,100 @@
+# Coin Pusher
+
+A seaside-style coin pusher for the browser. Three.js renders it, Rapier simulates it.
+
+Design and roadmap: [PLAN.md](./PLAN.md) — M1/M2 are implemented: the full machine, kinematic
+pusher, coin pool and payout loop. M3/M4 add the feel pass and polish; M3 also lands the local
+profile save, and M7 adds bed resume plus the coloured bonus-coin set.
+
+## Requirements
+
+- Node.js 20+
+- A WebGL2-capable browser
+
+## Commands
+
+```powershell
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # typecheck + production bundle in dist/
+npm run preview    # serve the production build
+npm test           # unit tests
+npm run soak       # headless 600-drop soak + soak-report.csv
+npm run typecheck
+```
+
+## Deploying to GitHub Pages
+
+`.github/workflows/deploy-pages.yml` installs, tests, builds and deploys `dist/` on every push
+to `main` (and on manual `workflow_dispatch`). One-time setup in the repository:
+
+1. Push the repo to GitHub with `main` as the default branch.
+2. **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
+`vite.config.ts` uses `base: './'`, so the site works under
+`https://<user>.github.io/<repo>/` without hardcoding the repository name.
+
+## What works (M1/M2)
+
+- Full machine from `machineConfig`: bed, glass side walls, back wall, flush front edge, tray,
+  gutters, dividers, brass frame and plinth.
+- Machine setup pass: the prefill is compacted by one full pusher cycle before play. Coins that
+  fall into the tray/gutters/pusher top during setup are cleared without credit, then the cleared
+  coins top up the empty front gap in up to three resting layers. The clock and credits reset;
+  the player starts at 0 won/lost with the pusher retracted and a stocked-looking bed.
+- Kinematic pusher with a beveled convex hull, open top carry, fixed rear guard, 6.0 s cycle and
+  sealed rear. Coins can land on the pusher top and ride a cycle; later coins or the rear guard
+  push them off. The top ramp and 0.75 s recovery are safety nets, not a no-top rule.
+- 320-body coin pool with a 220-coin, three-layer prefill that is compacted and front-topped-up
+  during setup; round-cylinder colliders; CCD on drop; velocity/force reset and reject/refund
+  when full.
+- Drop with timing. The M6 two-slot feeder is the default: two fixed slots at `x = ±0.12`,
+  selected by the seeded RNG with jitter, and a visual-only brass upper slide with two open
+  chutes. The selected slot bezel lights cyan and the ghost/ring repeats it. The aimed drop
+  ray-cast remains as the debug/alternate mode (AIM button or `G`). The drop point is over the
+  pusher's swept path; the player must release while the pusher is back. The ghost coin and
+  landing ring turn red/dim while the pusher is under the slot, then cyan when safe.
+- Credits, won/lost counters, INSERT COIN (`I`) and RESET (`R`); RESET also re-runs the setup.
+  DROP is disabled when the wallet cannot cover the next coin.
+- Touch: tap the bed (or DROP) to release; a drag only aims in the AIM debug mode, so it never
+  drops by accident. Short haptic tick on successful drops where the browser supports it.
+- Responsive HUD: portrait phones get a full-width DROP with one secondary row, safe-area
+  padding and a 2×2 compact stats panel; short landscape gets a side action column so the tray
+  stays clear. The camera fits the machine inside the space the HUD leaves free.
+- Synthesised audio: drop clinks, payout chime, pusher motor hum; SOUND toggle (`M`), mute
+  persists across reloads.
+- Payout spark burst, cascade counter, session payback and camera micro-shake (reduced-motion
+  respected).
+- Tray/gutter scoring, a 60 mm tray mouth extending back under the bed edge, 3 mm front lip,
+  100 mm outer tray walls, and the DOM HUD.
+- Fixed 1/60 s simulation step with a capped accumulator, pause-safe on tab hide.
+- Aspect-aware camera framing: the whole machine fills a landscape or portrait frame.
+- Three.js and Rapier load behind the boot overlay, so the shell paints first.
+- DPR capped at 2 desktop / 1.5 on touch, MSAA only on desktop, a 512² shadow map on touch;
+  ACES tone mapping, sRGB, PCF shadows, environment reflections. If the frame rate stays below
+  45 fps for 3 s, quality degrades one level at a time (DPR, then shadows).
+- Headless Rapier tests: machine/pool construction, setup/no-payout, a dropped coin settling,
+  and the pusher profile. The separate soak reports bed count, payback, and p50/p95 step time.
+
+## Source layout
+
+```text
+src/
+  app/     App (renderer, camera, input, loop), FixedLoop, input, quality
+  audio/   AudioManager — synthesised SFX
+  config/  machineConfig — all geometry and tuning values
+  render/  Scene, MachineMeshes, CoinRenderer, AimOverlay, vfx/PayoutBurst
+  sim/     Simulation, machine, pusher, coinPool, layout, rng
+  ui/      Hud
+  test/    Vitest suites
+```
+
+## Next
+
+M5 in [PLAN.md](./PLAN.md): the two-slot feeder soak is green with **252 won / 83 lost / 320 on
+bed** and **58% payback**, inside the 55–75% target. M6's reference feeder and top carry are
+implemented, and the M5 mobile pass (touch drops, responsive HUD, HUD-aware camera, adaptive
+quality) is in. Remaining: external playtest on real devices and deploying the static build. M7
+then adds local save/resume and the coloured bonus coins (four-coin split, ×5 multiplier, triple
+drop, pusher overdrive, earthquake, gutter shield and 2× giant coins). M8 adds the Tower and
+Target Coin game modes on the same machine.
