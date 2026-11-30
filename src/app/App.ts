@@ -7,7 +7,8 @@ import { createMachineMeshes, type MachineMeshes } from '../render/MachineMeshes
 import { createStage } from '../render/Scene';
 import { PayoutBurst } from '../render/vfx/PayoutBurst';
 import { localToWorld, worldToLocal } from '../sim/layout';
-import type { Simulation } from '../sim/Simulation';
+import type { SimEvent, Simulation } from '../sim/Simulation';
+import type { BonusKind } from '../sim/bonus';
 import { SAVE_VERSION, type SaveProfile } from '../save/profile';
 import type { SaveLoadResult, SaveStore } from '../save/SaveStore';
 import { Hud } from '../ui/Hud';
@@ -18,6 +19,16 @@ import { QualityGovernor, pixelRatioFor, qualityProfile, type QualityProfile } f
 const HUD_INTERVAL_MS = 200;
 const AIM_STEP = 0.02;
 const QUALITY_WARMUP_MS = 2500;
+
+const BONUS_LABELS: Record<BonusKind, string> = {
+  split: 'FOUR-COIN SPLIT',
+  multiplier: 'VALUE ×5',
+  triple: 'TRIPLE DROP',
+  overdrive: 'PUSHER OVERDRIVE',
+  shield: 'GUTTER SHIELD',
+  quake: 'EARTHQUAKE',
+  giant: 'GIANT COINS',
+};
 
 /** Renderer, camera, frame loop and input. Owns no simulation state. */
 export class App {
@@ -228,6 +239,7 @@ export class App {
     }
 
     this.loop.advance(frameDelta, (dt) => this.sim.step(dt));
+    for (const event of this.sim.drainEvents()) this.handleSimEvent(event, nowMs);
 
     const faceZ = this.sim.faceZ;
     const pusherSpeed = Math.min(
@@ -296,7 +308,30 @@ export class App {
       aimMode: this.aimMode,
       topCarry: stats.topCarry,
       canDrop: stats.credits >= machineConfig.credits.dropCost,
+      effects: stats.effects,
+      tripleDrops: stats.tripleDrops,
+      bonusOnBed: stats.bonusOnBed,
     });
+  }
+
+  private handleSimEvent(event: SimEvent, nowMs: number): void {
+    switch (event.type) {
+      case 'bonus-won': {
+        this.audio.bonus(event.kind);
+        this.hud.showBonus(BONUS_LABELS[event.kind]);
+        const point = localToWorld({ x: event.local.x, y: 0.02, z: event.local.z });
+        this.payoutBurst.play(new THREE.Vector3(point.x, point.y, point.z));
+        if (event.kind === 'quake' && !this.reducedMotion) {
+          this.shakeUntil = nowMs + machineConfig.bonus.quake.shakeSec * 1000;
+        }
+        break;
+      }
+      case 'split':
+        this.audio.click();
+        break;
+      default:
+        break;
+    }
   }
 
   private handlePayout(won: number, nowMs: number): void {

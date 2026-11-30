@@ -1,24 +1,56 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { Collider, RigidBody, World } from '@dimforge/rapier3d-compat';
 import { machineConfig } from '../config/machineConfig';
+import type { BonusKind, CoinKind } from './bonus';
 import { groupQuaternion, localToWorld, worldToLocal, type Vec3 } from './layout';
 import { mulberry32 } from './rng';
 
 export type CoinState = 'hidden' | 'live' | 'won' | 'lost';
+export type CoinSize = 'normal' | 'giant';
 
 export interface Coin {
   readonly index: number;
   readonly body: RigidBody;
   readonly collider: Collider;
   state: CoinState;
+  size: CoinSize;
+  kind: CoinKind;
+  /** Credits paid when this coin reaches the tray. */
+  value: number;
+  effectFired: boolean;
+  /** Settle timer for the split bonus. */
+  restTime: number;
   despawnTimer: number;
   ccdUntil: number;
   stuckTime: number;
 }
 
+export interface WonCoin {
+  index: number;
+  kind: CoinKind;
+  value: number;
+  size: CoinSize;
+  local: Vec3;
+}
+
 export interface PoolScore {
   won: number;
   lost: number;
+  credits: number;
+  wonCoins: WonCoin[];
+  splitEvents: Vec3[];
+}
+
+export interface DropOptions {
+  kind?: BonusKind;
+  value?: number;
+  giant?: boolean;
+}
+
+export interface PlaceOptions {
+  kind?: CoinKind;
+  value?: number;
+  size?: CoinSize;
 }
 
 const HIDDEN_POSITION = { x: 0, y: -5, z: 0 };
@@ -30,12 +62,13 @@ const HIDDEN_POSITION = { x: 0, y: -5, z: 0 };
 export class CoinPool {
   readonly coins: Coin[] = [];
   private readonly free: number[] = [];
+  private readonly freeGiant: number[] = [];
   private rng = mulberry32(1);
 
   constructor(world: World) {
     const { coin, pool } = machineConfig;
-
-    for (let index = 0; index < pool.live; index += 1) {
+    const edge = coin.edgeRadius;
+    const addBody = (radius: number, thickness: number): [RigidBody, Collider] => {
       const body = world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic()
           .setTranslation(HIDDEN_POSITION.x, HIDDEN_POSITION.y, HIDDEN_POSITION.z)
@@ -44,13 +77,8 @@ export class CoinPool {
           .setGravityScale(0)
           .setCcdEnabled(false),
       );
-      const edge = coin.edgeRadius;
       const collider = world.createCollider(
-        RAPIER.ColliderDesc.roundCylinder(
-          coin.thickness / 2 - edge,
-          coin.radius - edge,
-          edge,
-        )
+        RAPIER.ColliderDesc.roundCylinder(thickness / 2 - edge, radius - edge, edge)
           .setDensity(coin.density)
           .setFriction(coin.friction)
           .setRestitution(coin.restitution)
@@ -58,21 +86,64 @@ export class CoinPool {
         body,
       );
       body.sleep();
+      return [body, collider];
+    };
+
+    for (let index = 0; index < pool.live; index += 1) {
+      const [body, collider] = addBody(coin.radius, coin.thickness);
       this.coins.push({
         index,
         body,
         collider,
         state: 'hidden',
+        size: 'normal',
+        kind: 'normal',
+        value: 1,
+        effectFired: false,
+        restTime: 0,
         despawnTimer: 0,
         ccdUntil: 0,
         stuckTime: 0,
       });
       this.free.push(index);
     }
+
+    for (let g = 0; g < pool.giant; g += 1) {
+      const index = pool.live + g;
+      const [body, collider] = addBody(coin.giantRadius, coin.giantThickness);
+      this.coins.push({
+        index,
+        body,
+        collider,
+        state: 'hidden',
+        size: 'giant',
+        kind: 'normal',
+        value: machineConfig.bonus.giant.value,
+        effectFired: false,
+        restTime: 0,
+        despawnTimer: 0,
+        ccdUntil: 0,
+        stuckTime: 0,
+      });
+      this.freeGiant.push(index);
+    }
   }
 
   get freeCount(): number {
     return this.free.length;
+  }
+
+  get giantFreeCount(): number {
+    return this.freeGiant.length;
+  }
+
+  /** Live bonus coins (giant placements are normal-value variants). */
+  get bonusCount(): number {
+    let count = 0;
+    for (const coin of this.coins) {
+      if (coin.state === 'live' && coin.kind !== 'normal') count += 1;
+    }
+    return count;
   }
 
   get bedCount(): number {
@@ -133,13 +204,27 @@ export class CoinPool {
     }
   }
 
-  drop(aimX: number, simTime: number): Coin | null {
+  drop(aimX: number, simTime: number, options: DropOptions = {}): Coin | null {
     const { drop, coin } = machineConfig;
-    const index = this.free.pop();
+    const list = options.giant ? this.freeGiant : this.free;
+    const index = list.pop();
     if (index === undefined) return null;
 
     const clamped = Math.max(-drop.aimRange, Math.min(drop.aimRange, aimX));
-    this.place(index, { x: clamped, y: drop.height, z: drop.z }, true);
+    this.place(
+      index,
+      {
+        x: clamped,
+        y: drop.height + (options.giant ? 0.02 : 0),
+        z: drop.z,
+      },
+      true,
+      {
+        kind: options.kind,
+        value: options.value,
+        size: options.giant ? 'giant' : 'normal',
+      },
+    );
 
     const dropped = this.coins[index];
     dropped.ccdUntil = simTime + coin.ccdSeconds;
@@ -148,8 +233,8 @@ export class CoinPool {
   }
 
   /**
-   * Advances timers and scoring. Returns the coins that entered the tray or a
-   * gutter during this step; credits are applied by `Simulation`.
+   * Advances timers and scoring. Credits and won-coin details are applied by
+   * `Simulation`; the pool stays renderer-free and event-free.
    */
   step(
     deltaSeconds: number,
@@ -157,11 +242,14 @@ export class CoinPool {
     pusherFaceZ: number,
     scoringEnabled: boolean,
   ): PoolScore {
-    const { bed, tray, pusher } = machineConfig;
+    const { bed, tray, pusher, bonus } = machineConfig;
     const halfDepth = bed.depth / 2;
     const pusherRear = pusherFaceZ - pusher.depth;
     let won = 0;
     let lost = 0;
+    let credits = 0;
+    const wonCoins: WonCoin[] = [];
+    const splitEvents: Vec3[] = [];
 
     // A kinematic pusher does not reliably wake a large sleeping pile. Wake
     // the coins in the swept path so the contact chain moves with the face.
@@ -204,6 +292,18 @@ export class CoinPool {
           coin.state = 'won';
           coin.despawnTimer = 1.5;
           won += 1;
+          const splitFallback =
+            coin.kind === 'split' && !coin.effectFired
+              ? bonus.split.fallbackCredits
+              : coin.value;
+          credits += splitFallback;
+          wonCoins.push({
+            index: coin.index,
+            kind: coin.kind,
+            value: splitFallback,
+            size: coin.size,
+            local: worldToLocal(p),
+          });
         } else {
           coin.state = 'lost';
           coin.despawnTimer = 0.8;
@@ -213,19 +313,44 @@ export class CoinPool {
       }
 
       const local = worldToLocal(p);
+      const moved = coin.body.linvel();
+      const speed2 = moved.x * moved.x + moved.y * moved.y + moved.z * moved.z;
       const onPusherTop =
         local.y > pusher.height + 0.005 &&
         local.z <= pusherFaceZ + 0.02 &&
         local.z >= pusherRear - 0.02 &&
         Math.abs(local.x) <= pusher.width / 2;
 
+      // A giant token never rides the top: the fixed roof gap is sized for a
+      // normal 18 mm coin, so relocate it before it can be crushed.
+      if (coin.size === 'giant' && onPusherTop) {
+        this.relocateGiant(coin);
+        continue;
+      }
+
+      if (scoringEnabled && coin.kind === 'split' && !coin.effectFired) {
+        const onBed =
+          local.y > 0 &&
+          local.y < 0.06 &&
+          local.z < halfDepth - machineConfig.coin.radius &&
+          local.z > -halfDepth;
+        if (onBed && speed2 < 0.0004) {
+          coin.restTime += deltaSeconds;
+          if (coin.restTime >= bonus.split.settleSec) {
+            if (!this.split(coin)) credits += bonus.split.fallbackCredits;
+            continue;
+          }
+        } else {
+          coin.restTime = 0;
+        }
+      }
+
       if (!onPusherTop) {
         coin.stuckTime = 0;
         continue;
       }
 
-      const v = coin.body.linvel();
-      if (v.x * v.x + v.y * v.y + v.z * v.z > 0.0004) {
+      if (speed2 > 0.0004) {
         coin.stuckTime = 0;
         continue;
       }
@@ -240,11 +365,12 @@ export class CoinPool {
             z: machineConfig.drop.z,
           },
           false,
+          { size: coin.size, kind: coin.kind, value: coin.value },
         );
       }
     }
 
-    return { won, lost };
+    return { won, lost, credits, wonCoins, splitEvents };
   }
 
   /**
@@ -335,13 +461,78 @@ export class CoinPool {
       if (coin.state !== 'hidden') this.despawn(coin.index);
     }
     this.free.length = 0;
-    for (const coin of this.coins) this.free.push(coin.index);
+    this.freeGiant.length = 0;
+    for (const coin of this.coins) {
+      if (coin.index < machineConfig.pool.live) this.free.push(coin.index);
+      else this.freeGiant.push(coin.index);
+    }
     this.prefill(seed);
   }
 
-  private place(index: number, local: Vec3, isDrop: boolean): void {
+  /** Consumes a settled split coin and places four normals in a 2×2 cluster. */
+  private split(coin: Coin): boolean {
+    const { bed, coin: coinConfig, bonus } = machineConfig;
+    if (this.free.length < 3) {
+      // No room for the cluster: consume the bonus and pay the fallback.
+      this.despawn(coin.index);
+      return false;
+    }
+
+    const local = worldToLocal(coin.body.translation());
+    const { spacing, lift } = bonus.split;
+    const xLimit = bed.width / 2 - coinConfig.radius - 0.005;
+    const zLimit = bed.depth / 2 - coinConfig.radius - 0.005;
+    this.despawn(coin.index);
+
+    for (const [dx, dz] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ]) {
+      const index = this.free.pop();
+      if (index === undefined) break;
+      this.place(
+        index,
+        {
+          x: Math.max(-xLimit, Math.min(xLimit, local.x + dx * spacing)),
+          y: local.y + lift,
+          z: Math.max(-zLimit, Math.min(zLimit, local.z + dz * spacing)),
+        },
+        false,
+      );
+    }
+    return true;
+  }
+
+  /** Giant tokens are never left on the pusher top or under the fixed roof. */
+  private relocateGiant(coin: Coin): void {
+    const local = worldToLocal(coin.body.translation());
+    this.place(
+      coin.index,
+      {
+        x: Math.max(-0.3, Math.min(0.3, local.x)),
+        y: machineConfig.drop.height,
+        z: 0.2,
+      },
+      false,
+      { size: 'giant', value: machineConfig.bonus.giant.value },
+    );
+  }
+
+  private place(
+    index: number,
+    local: Vec3,
+    isDrop: boolean,
+    options: PlaceOptions = {},
+  ): void {
     const coin = this.coins[index];
     const p = localToWorld(local);
+    coin.size = options.size ?? (index >= machineConfig.pool.live ? 'giant' : 'normal');
+    coin.kind = options.kind ?? 'normal';
+    coin.value = options.value ?? 1;
+    coin.effectFired = false;
+    coin.restTime = 0;
     coin.body.setTranslation(p, false);
     coin.body.setRotation(groupQuaternion, false);
     coin.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
@@ -369,6 +560,9 @@ export class CoinPool {
     coin.despawnTimer = 0;
     coin.ccdUntil = 0;
     coin.stuckTime = 0;
-    this.free.push(index);
+    coin.restTime = 0;
+    coin.effectFired = false;
+    if (index < machineConfig.pool.live) this.free.push(index);
+    else this.freeGiant.push(index);
   }
 }

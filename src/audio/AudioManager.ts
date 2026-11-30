@@ -1,3 +1,5 @@
+import type { BonusKind } from '../sim/bonus';
+
 export interface AudioOptions {
   muted?: boolean;
   /** Called whenever mute changes, so the profile save stays in sync. */
@@ -91,6 +93,24 @@ export class AudioManager {
   click(): void {
     if (!this.context) return;
     this.tone(this.context.currentTime, 520, 0.04, 0.05);
+  }
+
+  /** A short, distinct stinger per bonus kind. */
+  bonus(kind: BonusKind): void {
+    if (!this.context || !this.master) return;
+    const now = this.context.currentTime;
+    const notes: Record<BonusKind, number[]> = {
+      split: [660, 880, 990, 1320],
+      multiplier: [740, 1108.73, 1480],
+      triple: [587.33, 783.99, 987.77],
+      overdrive: [493.88, 622.25, 739.99, 987.77, 1244.51],
+      shield: [392, 523.25, 659.25],
+      quake: [98, 82.41, 110],
+      giant: [196, 246.94, 293.66],
+    };
+    notes[kind].forEach((frequency, index) => {
+      this.tone(now + index * 0.055, frequency, 0.11, 0.16);
+    });
   }
 
   dispose(): void {

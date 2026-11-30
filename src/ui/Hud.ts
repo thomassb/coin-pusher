@@ -1,3 +1,5 @@
+import type { EffectKind } from '../sim/bonus';
+
 export interface HudFrame {
   fps: number;
   stepMs: number;
@@ -14,6 +16,9 @@ export interface HudFrame {
   aimMode: boolean;
   topCarry: number;
   canDrop: boolean;
+  effects: Array<{ kind: EffectKind; remainingSec: number; dropsLeft: number }>;
+  tripleDrops: number;
+  bonusOnBed: number;
 }
 
 export interface HudHandlers {
@@ -48,7 +53,10 @@ export class Hud {
   private readonly aimButton: HTMLButtonElement;
   private readonly dropButton: HTMLButtonElement;
   private readonly toast: HTMLElement;
+  private readonly effects: HTMLElement;
+  private readonly bonus: HTMLElement;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private bonusTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(root: HTMLElement, handlers: HudHandlers) {
     root.replaceChildren();
@@ -104,7 +112,25 @@ export class Hud {
     this.toast.setAttribute('role', 'status');
     this.toast.setAttribute('aria-live', 'polite');
 
-    root.append(top, this.toast, bottom);
+    this.effects = document.createElement('div');
+    this.effects.className = 'hud__effects hud__effects--empty';
+
+    this.bonus = document.createElement('div');
+    this.bonus.className = 'hud__bonus';
+    this.bonus.setAttribute('role', 'status');
+    this.bonus.setAttribute('aria-live', 'polite');
+
+    root.append(top, this.toast, this.effects, this.bonus, bottom);
+  }
+
+  showBonus(label: string): void {
+    this.bonus.textContent = label;
+    this.bonus.classList.add('hud__bonus--visible');
+    if (this.bonusTimer !== null) clearTimeout(this.bonusTimer);
+    this.bonusTimer = setTimeout(() => {
+      this.bonusTimer = null;
+      this.bonus.classList.remove('hud__bonus--visible');
+    }, 2200);
   }
 
   showToast(text: string, durationMs = 4600): void {
@@ -125,6 +151,28 @@ export class Hud {
     const cascade = frame.cascade > 1 ? ` · CASCADE ×${frame.cascade}` : '';
     this.scoreLine.textContent = `${frame.won} won · ${frame.lost} lost · ${frame.bedCount} on bed${cascade}`;
 
+    const labels: Record<string, string> = {
+      overdrive: 'OVERDRIVE',
+      shield: 'SHIELD',
+      giant: 'GIANT',
+    };
+    const pills = frame.effects.map((effect) => {
+      const seconds = `${Math.max(0, Math.ceil(effect.remainingSec))}s`;
+      return effect.kind === 'giant'
+        ? `GIANT ×${effect.dropsLeft} · ${seconds}`
+        : `${labels[effect.kind]} ${seconds}`;
+    });
+    if (frame.tripleDrops > 0) pills.push(`TRIPLE ×${frame.tripleDrops}`);
+    this.effects.replaceChildren(
+      ...pills.map((text) => {
+        const pill = document.createElement('span');
+        pill.className = 'hud__effect';
+        pill.textContent = text;
+        return pill;
+      }),
+    );
+    this.effects.classList.toggle('hud__effects--empty', pills.length === 0);
+
     const rows: Array<[string, string, string]> = [
       ['fps', 'fps', frame.fps.toFixed(0)],
       ['step', 'step', `${frame.stepMs.toFixed(2)} ms`],
@@ -132,6 +180,7 @@ export class Hud {
       ['steps', 'steps', String(frame.steps)],
       ['free', 'free', String(frame.free)],
       ['carry', 'carry', String(frame.topCarry)],
+      ['bonus', 'bonus', String(frame.bonusOnBed)],
       ['payback', 'payback', frame.payback > 0 ? `${Math.round(frame.payback * 100)}%` : '—'],
     ];
 

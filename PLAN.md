@@ -411,7 +411,7 @@ matrices.
   instance scale, re-enable collider. Reject and refund if the pool has no free slot.
 - Despawn: hide instance (zero-scale matrix), disable collider, sleep the body, keep it for
   reuse. Reset the interpolation "previous transform" so the respawn doesn't streak.
-- Pre-fill **220** coins in a seeded, jittered multi-layer pattern (roughly 2–3 layers over the
+- Pre-fill **180** coins in a seeded, jittered multi-layer pattern (roughly 2–3 layers over the
   active bed) with at least 1 mm clearance. Run a 1–2 s settle with payouts disabled, then
   enable play. A single-layer hex grid holds only ~83 coins over the active area, so a
   "seeded pattern" must be explicitly multi-layer or the prefill will be interpenetrating.
@@ -468,7 +468,7 @@ simulation or input replay with tolerance rather than trusting client physics.
 - Timed effects are `Map<EffectKind, remainingSec>`, stepped with the fixed `dt`. They pause
   when the tab is hidden. Events `bonus:won`, `effect:started` and `effect:ended` drive
   HUD/audio/VFX; the sim never imports Three.js.
-- The 320 pool has 100 free slots over the 220 prefill, enough for six bonus coins plus split
+- The 320 pool has 140 free slots over the 180 prefill, enough for six bonus coins plus split
   clusters; a full pool still rejects and refunds, including a triple drop.
 
 ### Game mode model
@@ -478,7 +478,7 @@ simulation or input replay with tolerance rather than trusting client physics.
 - A mode implements `setup`, `step`, `onDrop`, `onCoinWon`, `onCoinLost` and `state` over a
   `ModeContext` exposing the pool, RNG, clock and a single reward sink. Classic is a no-op, so
   scoring stays in one place and modes cannot fork the payout logic.
-- `Simulation` chooses the mode's prefill (`modes.tower.prefill = 160`, otherwise 220), runs the
+- `Simulation` chooses the mode's prefill (`modes.tower.prefill = 160`, otherwise 180), runs the
   base machine setup, then `mode.setup(ctx)`. Modes never build colliders; they despawn or place
   existing pool coins, tag them and read transforms.
 - Pool coins carry an optional `modeTag` (`tower` or `target`). Tags are cleared on mode change or
@@ -656,7 +656,7 @@ shape the builders expect; if you add a value to the table, add it here first.
 | Gutters | 0.135 m clear each | 2 × 0.135 + 2 × 0.03 dividers |
 | Dividers | 0.03 m thick | Extend below the front edge |
 | Tray sensor | `x ∈ [-0.285, 0.285]`, `z ∈ [0.49, 0.85]`, `y ∈ [-0.35, 0]` | Inside the dividers |
-| Pre-fill | 220 coins | Jittered 2–3 layer pattern + settle |
+| Pre-fill | 180 coins | Jittered 2–3 layer pattern + settle |
 | Prefill settle | 1.0 s | Pusher retracted, scoring off |
 | Setup pass | 1 full cycle + front top-up | Compact prefill, clear fallen coins without credit, top up the front in 3 layers, reset clock |
 | Live coin cap | 320 normal + 12 giant | Reject + refund when full; giant bodies are a separate pool |
@@ -706,20 +706,20 @@ export const machineConfig = {
     edgeRadius: 0.002,
     ccdSeconds: 0.3,
   },
-  pool: { live: 320, prefill: 220, giant: 12 },
+  pool: { live: 320, prefill: 180, giant: 12 },
   credits: { start: 100, dropCost: 1, winReward: 1, refill: 100 },
   bonus: {
     enabled: true,
     dropChance: 0.08,
     pityDrops: 30,
-    maxOnBed: 6,
-    weights: { split: 0.16, multiplier: 0.16, tripleDrop: 0.16, overdrive: 0.14, shield: 0.14, earthquake: 0.12, giant: 0.12 },
-    split: { coins: 4, settleSec: 0.25, spacing: 0.098, fallbackCredits: 3 },
-    tripleDrop: { coins: 3, drops: 3, fanX: 0.04, yStep: 0.02 },
-    overdrive: { durationSec: 8, rate: 2.4 },
-    earthquake: { impulse: 0.03, lift: 0.005, radius: 0.6, cameraShakeSec: 1.2 },
+    bedCap: 6,
+    weights: { split: 16, multiplier: 16, triple: 16, overdrive: 14, shield: 14, quake: 12, giant: 12 },
+    split: { settleSec: 0.25, spacing: 0.049, lift: 0.002, fallbackCredits: 3 },
     multiplier: { value: 5 },
+    triple: { drops: 3, spacing: 0.04, staggerSteps: 3 },
+    overdrive: { durationSec: 8, rate: 2.4 },
     shield: { durationSec: 10, gateHeight: 0.02 },
+    quake: { shakeSec: 1.2, maxSpeed: 0.25, liftRatio: 0.12, radius: 0.7 },
     giant: { durationSec: 8, drops: 6, scale: 2, value: 2, maxLive: 8 },
   },
   save: {
@@ -988,14 +988,25 @@ deploying the static build.
 **Exit:** a playtester reads the two slots, times the release, and can explain why a coin rode
 the pusher; the soak remains green with the random feeder.
 
-### M7 — Persistence and bonus coins · profile save implemented
+### M7 — Persistence and bonus coins · profile save + bonus core implemented
 
 Profile save (v1) ships here: wallet, session/lifetime counters, mute/settings and bonus
 progress are restored before the simulation is built, with debounced writes, flush on
 `pagehide`/`visibilitychange`, legacy `coinpusher.muted` migration, a `.bad` copy for corrupt
 JSON, clamping for hostile values and a one-time notice for newer versions. RESET keeps the
-wallet; CLEAR SAVE (`Shift`+`R`) wipes profile and persistence. Still to come in this milestone:
-the bed snapshot (v2) and the bonus layer.
+wallet; CLEAR SAVE (`Shift`+`R`) wipes profile and persistence.
+
+The bonus core is in: all seven kinds with a seeded weighted roll, pity and 6-coin bed cap;
+per-coin values; `creditsWon`/`creditsSpent`; phase-based pusher with overdrive; banked triple
+drops; physical split clusters; capped quake impulses; gutter gate colliders for the shield;
+separate giant bodies (2× size, 8× mass, 2 credits, 6 drops/8 s); per-instance tints, floating
+glyph sprites, HUD banner/effect tray and a distinct stinger per kind. The 600-drop bonus soak
+terminates at 438 drops (pool full) with **227 won / 52 lost**, 231 credits won / 438 spent and
+**55.7% credit payback**; bonus wins were overdrive ×2, shield and multiplier.
+
+Still to come: the bed snapshot (v2), split/shield/giant VFX polish, the bonus legend/help
+panel, and an EV/frequency pass (bonus coins can sit mid-pile for a long time in a saturated
+bed).
 
 - Save v2: `serializeState()` / `deserializeState()` for live coins (kind, value, size, local
   transform, velocities), pusher phase and sim time; 0.5 s scoring-off settle on load;

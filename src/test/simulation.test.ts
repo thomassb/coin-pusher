@@ -74,7 +74,7 @@ describe('Simulation', () => {
           creditsSpent: 90,
           bestSessionWon: 12,
         },
-        bonus: { pity: 5, tripleDrops: 2 },
+        bonus: { pity: 5, tripleDrops: 0 },
       },
     });
 
@@ -84,7 +84,7 @@ describe('Simulation', () => {
     expect(sim.stats.payback).toBeCloseTo(7 / 9, 10);
     expect(sim.lifetime.won).toBe(40);
     expect(sim.pity).toBe(5);
-    expect(sim.tripleDrops).toBe(2);
+    expect(sim.tripleDrops).toBe(0);
 
     expect(sim.drop(0)).toBe(true);
     expect(sim.lifetime.dropped).toBe(91);
@@ -94,7 +94,7 @@ describe('Simulation', () => {
     expect(sim.stats.credits).toBe(36);
     expect(sim.stats.dropped).toBe(0);
     expect(sim.lifetime.dropped).toBe(91);
-    expect(sim.pity).toBe(5);
+    expect(sim.pity).toBe(6);
 
     sim.resetProfile();
     expect(sim.stats.credits).toBe(start);
@@ -121,8 +121,7 @@ describe('Simulation', () => {
   it('resets cleanly while the pusher is fully extended', () => {
     const sim = new Simulation();
     const extendedSteps = Math.round(
-      (machineConfig.machine.prefillSettleSec + machineConfig.pusher.cycleSec / 2) /
-        machineConfig.step,
+      machineConfig.pusher.cycleSec / 2 / machineConfig.step,
     );
     for (let i = 0; i < extendedSteps; i += 1) sim.step();
     expect(sim.faceZ).toBeCloseTo(
@@ -146,7 +145,7 @@ describe('Simulation', () => {
     expect(firstStepLocalZ.length).toBeGreaterThan(0);
     expect(firstStepLocalZ[0]).toBeCloseTo(pusherCenterLocal(0).z, 3);
     expect(sim.faceZ).toBeCloseTo(machineConfig.pusher.faceMinZ, 3);
-    expect(sim.stats.bedCount).toBeGreaterThan(150);
+    expect(sim.stats.bedCount).toBeGreaterThan(145);
     expect(sim.stats.bedCount).toBeLessThan(machineConfig.pool.prefill);
     for (const coin of sim.pool.coins) {
       if (coin.state !== 'live') continue;

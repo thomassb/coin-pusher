@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { machineConfig } from '../config/machineConfig';
+import { fallTravel } from '../sim/timing';
 
 /**
  * Ghost coin at the chute mouth plus a landing ring on the bed. Both live in
@@ -12,14 +13,12 @@ export class AimOverlay {
   private readonly ghostMaterial: THREE.MeshBasicMaterial;
   private readonly ringMaterial: THREE.MeshBasicMaterial;
   /** Face travel during the coin's fall, so "safe" means clear at landing. */
-  private readonly fallTravel: number;
+  private readonly fallTravelSec: number;
   private safe = true;
 
   constructor() {
-    const { coin, drop, pusher, gravity } = machineConfig;
-    const fallTime = Math.sqrt((2 * drop.height) / Math.abs(gravity));
-    const maxFaceSpeed = (pusher.stroke / 2) * ((Math.PI * 2) / pusher.cycleSec);
-    this.fallTravel = maxFaceSpeed * fallTime + 0.005;
+    const { coin, drop } = machineConfig;
+    this.fallTravelSec = fallTravel();
 
     this.ghostMaterial = new THREE.MeshBasicMaterial({
       color: 0xffd66b,
@@ -61,7 +60,7 @@ export class AimOverlay {
 
     const { coin, drop } = machineConfig;
     this.safe =
-      faceZ + this.fallTravel < drop.z - coin.radius;
+      faceZ + this.fallTravelSec < drop.z - coin.radius;
 
     this.ringMaterial.color.setHex(this.safe ? 0x7fe8ff : 0xff5b5b);
     this.ghostMaterial.color.setHex(this.safe ? 0xffd66b : 0xff8f6b);

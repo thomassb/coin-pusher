@@ -1,10 +1,19 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { World } from '@dimforge/rapier3d-compat';
 import { machineConfig } from '../config/machineConfig';
+import {
+  rollBonus,
+  timedEffect,
+  type BonusKind,
+  type EffectKind,
+} from './bonus';
 import { CoinPool } from './coinPool';
-import { localToWorld } from './layout';
+import { localToWorld, worldToLocal, type Vec3 } from './layout';
 import { buildMachine, type MachineBodies } from './machine';
-import { pusherCenterLocal, pusherFaceZ } from './pusher';
+import {
+  faceZFromPhase,
+  pusherCenterFromPhase,
+} from './pusher';
 import { mulberry32 } from './rng';
 import {
   emptyLifetime,
@@ -12,6 +21,18 @@ import {
   type LifetimeStats,
   type SimulationProfile,
 } from './stats';
+import { isDropSafe } from './timing';
+
+export interface ActiveEffect {
+  kind: EffectKind;
+  remainingSec: number;
+  dropsLeft: number;
+}
+
+export type SimEvent =
+  | { type: 'bonus-won'; kind: BonusKind; local: Vec3; value: number }
+  | { type: 'split'; local: Vec3 }
+  | { type: 'effect-ended'; kind: EffectKind };
 
 export interface SimulationStats {
   bodies: number;
@@ -31,6 +52,9 @@ export interface SimulationStats {
   free: number;
   topCarry: number;
   faceZ: number;
+  effects: ActiveEffect[];
+  tripleDrops: number;
+  bonusOnBed: number;
 }
 
 export interface SimulationOptions {
@@ -49,6 +73,7 @@ export class Simulation {
   readonly pool: CoinPool;
   readonly machine: MachineBodies;
   readonly lifetime: LifetimeStats;
+  readonly effects = new Map<EffectKind, number>();
   credits: number;
   won = 0;
   lost = 0;
@@ -65,7 +90,12 @@ export class Simulation {
   private stepMsEwma = 0;
   private setup = false;
   private feederRng = mulberry32(1);
+  private bonusRng = mulberry32(1);
   private nextSlotIndex = 0;
+  private phase = 0;
+  private giantDropsLeft = 0;
+  private events: SimEvent[] = [];
+  private pendingTriple: Array<{ x: number; stepsLeft: number }> = [];
 
   constructor(options: SimulationOptions = {}) {
     this.fixedStep = machineConfig.step;
@@ -100,7 +130,7 @@ export class Simulation {
 
   /** Teleports the kinematic plate to the retracted pose before any step. */
   private resetPusherBody(): void {
-    const center = localToWorld(pusherCenterLocal(0));
+    const center = localToWorld(pusherCenterFromPhase(0));
     this.machine.pusher.setTranslation(center, false);
     this.machine.pusher.setNextKinematicTranslation(center);
   }
@@ -117,6 +147,10 @@ export class Simulation {
     // launched coins and the front top-up made the bed look overstocked.
     this.simTime = 0;
     this.settleRemaining = machineConfig.machine.prefillSettleSec;
+    this.phase = 0;
+    this.pendingTriple.length = 0;
+    this.events.length = 0;
+    this.clearEffects();
     this.resetPusherBody();
 
     this.setup = true;
@@ -146,14 +180,21 @@ export class Simulation {
     const startMs = performance.now();
     this.world.timestep = deltaSeconds;
     this.simTime += deltaSeconds;
+    this.stepEffects(deltaSeconds);
+    this.stepPendingTriple();
 
     if (this.settleRemaining > 0) {
       this.settleRemaining = Math.max(0, this.settleRemaining - deltaSeconds);
+    } else {
+      const rate = this.effects.has('overdrive')
+        ? machineConfig.bonus.overdrive.rate
+        : 1;
+      this.phase +=
+        ((Math.PI * 2) / machineConfig.pusher.cycleSec) * rate * deltaSeconds;
     }
 
-    const pusherTime = Math.max(0, this.simTime - machineConfig.machine.prefillSettleSec);
-    const faceZ = pusherFaceZ(pusherTime);
-    const center = localToWorld(pusherCenterLocal(pusherTime));
+    const faceZ = this.faceZ;
+    const center = localToWorld(pusherCenterFromPhase(this.phase));
     this.machine.pusher.setNextKinematicTranslation(center);
 
     this.world.step();
@@ -168,18 +209,24 @@ export class Simulation {
       this.steps += 1;
       return;
     }
+
     if (score.won > 0) {
-      const credits = score.won * machineConfig.credits.winReward;
-      this.credits += credits;
+      this.credits += score.credits;
       this.won += score.won;
-      this.creditsWon += credits;
+      this.creditsWon += score.credits;
       this.lifetime.won += score.won;
-      this.lifetime.creditsWon += credits;
+      this.lifetime.creditsWon += score.credits;
       this.lifetime.bestSessionWon = Math.max(this.lifetime.bestSessionWon, this.won);
     }
     if (score.lost > 0) {
       this.lost += score.lost;
       this.lifetime.lost += score.lost;
+    }
+    for (const wonCoin of score.wonCoins) {
+      if (wonCoin.kind !== 'normal') this.onBonusWon(wonCoin.kind, wonCoin.local, wonCoin.value);
+    }
+    for (const local of score.splitEvents) {
+      this.events.push({ type: 'split', local });
     }
 
     const elapsedMs = performance.now() - startMs;
@@ -189,12 +236,120 @@ export class Simulation {
   }
 
   get faceZ(): number {
-    const pusherTime = Math.max(0, this.simTime - machineConfig.machine.prefillSettleSec);
-    return pusherFaceZ(pusherTime);
+    return faceZFromPhase(this.phase);
+  }
+
+  /** Events for the HUD, audio and VFX layer; drained once per frame. */
+  drainEvents(): SimEvent[] {
+    if (this.events.length === 0) return [];
+    const events = this.events;
+    this.events = [];
+    return events;
+  }
+
+  private onBonusWon(kind: BonusKind, local: Vec3, value: number): void {
+    this.events.push({ type: 'bonus-won', kind, local, value });
+    switch (kind) {
+      case 'triple':
+        this.tripleDrops += machineConfig.bonus.triple.drops;
+        break;
+      case 'overdrive':
+      case 'shield':
+      case 'giant': {
+        const effect = timedEffect(kind);
+        if (effect) this.startEffect(effect);
+        break;
+      }
+      case 'quake':
+        this.applyQuake();
+        break;
+      default:
+        break;
+    }
+  }
+
+  private startEffect(kind: EffectKind): void {
+    switch (kind) {
+      case 'overdrive':
+        this.effects.set('overdrive', machineConfig.bonus.overdrive.durationSec);
+        break;
+      case 'shield':
+        this.effects.set('shield', machineConfig.bonus.shield.durationSec);
+        for (const gate of this.machine.shieldGates) gate.setEnabled(true);
+        break;
+      case 'giant':
+        this.effects.set('giant', machineConfig.bonus.giant.durationSec);
+        this.giantDropsLeft = machineConfig.bonus.giant.drops;
+        break;
+    }
+  }
+
+  private endEffect(kind: EffectKind): void {
+    if (!this.effects.delete(kind)) return;
+    if (kind === 'shield') {
+      for (const gate of this.machine.shieldGates) gate.setEnabled(false);
+    }
+    if (kind === 'giant') this.giantDropsLeft = 0;
+    this.events.push({ type: 'effect-ended', kind });
+  }
+
+  private clearEffects(): void {
+    this.effects.clear();
+    this.giantDropsLeft = 0;
+    for (const gate of this.machine.shieldGates) gate.setEnabled(false);
+  }
+
+  private stepEffects(deltaSeconds: number): void {
+    if (this.effects.size === 0) return;
+    for (const [kind, remaining] of [...this.effects]) {
+      const next = remaining - deltaSeconds;
+      if (next <= 0) this.endEffect(kind);
+      else this.effects.set(kind, next);
+    }
+    if (this.effects.has('giant') && this.giantDropsLeft <= 0) this.endEffect('giant');
+  }
+
+  private stepPendingTriple(): void {
+    if (this.pendingTriple.length === 0) return;
+    const due: number[] = [];
+    for (const item of this.pendingTriple) {
+      item.stepsLeft -= 1;
+      if (item.stepsLeft <= 0) due.push(item.x);
+    }
+    if (due.length === 0) return;
+    this.pendingTriple = this.pendingTriple.filter((item) => item.stepsLeft > 0);
+    for (const x of due) this.pool.drop(x, this.simTime);
+  }
+
+  /** One capped radial impulse per live coin; mostly horizontal, tiny lift. */
+  private applyQuake(): void {
+    const { quake } = machineConfig.bonus;
+    for (const coin of this.pool.coins) {
+      if (coin.state !== 'live') continue;
+      const local = worldToLocal(coin.body.translation());
+      const dx = local.x;
+      const dz = local.z - 0.1;
+      const distance = Math.hypot(dx, dz);
+      if (distance > quake.radius) continue;
+      const falloff = 1 - distance / quake.radius;
+      const speed = quake.maxSpeed * falloff;
+      const mass = coin.body.mass();
+      const dirX = distance > 1e-4 ? dx / distance : 0;
+      const dirZ = distance > 1e-4 ? dz / distance : 1;
+      coin.body.applyImpulse(
+        {
+          x: dirX * mass * speed,
+          y: mass * speed * quake.liftRatio,
+          z: dirZ * mass * speed,
+        },
+        true,
+      );
+    }
   }
 
   private resetFeeder(seed: number): void {
     this.feederRng = mulberry32(seed ^ 0x9e3779b9);
+    this.bonusRng = mulberry32(seed ^ 0x51ed270b);
     this.nextSlotIndex = this.pickSlot();
   }
 
@@ -216,21 +371,66 @@ export class Simulation {
     if (this.credits < machineConfig.credits.dropCost) return false;
     if (this.simTime - this.lastDropTime < machineConfig.drop.cooldownSec) return false;
 
-    let x = aimX;
-    if (x === undefined) {
-      const { slotJitter } = machineConfig.drop;
-      x = this.nextSlotX + (this.feederRng() * 2 - 1) * slotJitter;
-    }
-    if (!this.pool.drop(x, this.simTime)) return false;
+    const { slotJitter } = machineConfig.drop;
+    const x = aimX ?? this.nextSlotX + (this.feederRng() * 2 - 1) * slotJitter;
+    const advanceSlot = aimX === undefined;
 
-    if (aimX === undefined) this.nextSlotIndex = this.pickSlot();
+    if (this.tripleDrops > 0) return this.dropTriple(x, advanceSlot);
+    if (this.effects.has('giant')) return this.dropGiant(x, advanceSlot);
+
+    if (this.pool.freeCount <= 0) return false;
+    const roll = rollBonus(this.bonusRng, this.pity, this.pool.bonusCount);
+    this.pity = roll.pity;
+    const value =
+      roll.kind === 'multiplier' ? machineConfig.bonus.multiplier.value : 1;
+    if (!this.pool.drop(x, this.simTime, { kind: roll.kind ?? undefined, value })) {
+      return false;
+    }
+    this.commitPaidDrop(advanceSlot, 1);
+    return true;
+  }
+
+  /** Three normal coins fanned across the slot, staggered three steps apart. */
+  private dropTriple(x: number, advanceSlot: boolean): boolean {
+    const { triple } = machineConfig.bonus;
+    if (this.pool.freeCount < triple.drops) return false;
+
+    const limit = machineConfig.bed.width / 2 - machineConfig.coin.radius - 0.005;
+    const xs = [x - triple.spacing, x, x + triple.spacing].map((value) =>
+      Math.max(-limit, Math.min(limit, value)),
+    );
+    if (!this.pool.drop(xs[0], this.simTime)) return false;
+
+    this.pendingTriple.push({ x: xs[1], stepsLeft: triple.staggerSteps });
+    this.pendingTriple.push({ x: xs[2], stepsLeft: triple.staggerSteps * 2 });
+    this.tripleDrops -= 1;
+    this.commitPaidDrop(advanceSlot, triple.drops);
+    return true;
+  }
+
+  /** Giant placements: 2× bodies for 6 drops or 8 s, worth 2 credits. */
+  private dropGiant(x: number, advanceSlot: boolean): boolean {
+    const { giant } = machineConfig.bonus;
+    if (this.pool.giantFreeCount <= 0) return false;
+    if (!isDropSafe(this.faceZ, machineConfig.coin.giantRadius)) return false;
+
+    const coin = this.pool.drop(x, this.simTime, { giant: true, value: giant.value });
+    if (!coin) return false;
+
+    this.giantDropsLeft -= 1;
+    this.commitPaidDrop(advanceSlot, 1);
+    if (this.giantDropsLeft <= 0) this.endEffect('giant');
+    return true;
+  }
+
+  private commitPaidDrop(advanceSlot: boolean, physicalCoins: number): void {
+    if (advanceSlot) this.nextSlotIndex = this.pickSlot();
     this.credits -= machineConfig.credits.dropCost;
-    this.dropped += 1;
+    this.dropped += physicalCoins;
     this.creditsSpent += machineConfig.credits.dropCost;
-    this.lifetime.dropped += 1;
+    this.lifetime.dropped += physicalCoins;
     this.lifetime.creditsSpent += machineConfig.credits.dropCost;
     this.lastDropTime = this.simTime;
-    return true;
   }
 
   insertCoin(): void {
@@ -288,6 +488,13 @@ export class Simulation {
       free: this.pool.freeCount,
       topCarry: this.pool.topCarryCount,
       faceZ: this.faceZ,
+      effects: [...this.effects].map(([kind, remainingSec]) => ({
+        kind,
+        remainingSec,
+        dropsLeft: kind === 'giant' ? this.giantDropsLeft : 0,
+      })),
+      tripleDrops: this.tripleDrops,
+      bonusOnBed: this.pool.bonusCount,
     };
   }
 

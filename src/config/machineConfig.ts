@@ -86,6 +86,9 @@ export const machineConfig = {
   coin: {
     radius: 0.045,
     thickness: 0.018,
+    /** The giant placement variant: 2× size at the same density (~8× mass). */
+    giantRadius: 0.09,
+    giantThickness: 0.036,
     density: 1000,
     friction: 0.3,
     restitution: 0.08,
@@ -99,7 +102,37 @@ export const machineConfig = {
 
   pool: {
     live: 320,
-    prefill: 220,
+    prefill: 180,
+    /** Separate bodies for the 2× giant placement variant. */
+    giant: 12,
+  },
+
+  bonus: {
+    enabled: true,
+    dropChance: 0.08,
+    pityDrops: 30,
+    bedCap: 6,
+    weights: {
+      split: 16,
+      multiplier: 16,
+      triple: 16,
+      overdrive: 14,
+      shield: 14,
+      quake: 12,
+      giant: 12,
+    },
+    split: {
+      settleSec: 0.25,
+      spacing: 0.049,
+      lift: 0.002,
+      fallbackCredits: 3,
+    },
+    multiplier: { value: 5 },
+    triple: { drops: 3, spacing: 0.04, staggerSteps: 3 },
+    overdrive: { durationSec: 8, rate: 2.4 },
+    shield: { durationSec: 10, gateHeight: 0.02 },
+    quake: { shakeSec: 1.2, maxSpeed: 0.25, liftRatio: 0.12, radius: 0.7 },
+    giant: { durationSec: 8, drops: 6, scale: 2, value: 2, maxLive: 8 },
   },
 
   credits: {

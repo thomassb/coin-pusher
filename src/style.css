@@ -230,6 +230,61 @@ body {
   transform: translate(-50%, 0);
 }
 
+.hud__effects {
+  position: fixed;
+  top: calc(84px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: min(92vw, 540px);
+  pointer-events: none;
+}
+
+.hud__effects--empty {
+  display: none;
+}
+
+.hud__effect {
+  padding: 4px 10px;
+  border: 1px solid rgba(242, 193, 78, 0.45);
+  border-radius: 999px;
+  background: rgba(10, 18, 28, 0.85);
+  color: var(--accent);
+  font: 11px/1.4 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.hud__bonus {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  transform: translate(-50%, -6px) scale(0.96);
+  max-width: 88vw;
+  padding: 10px 20px;
+  border: 1px solid rgba(242, 193, 78, 0.7);
+  border-radius: 10px;
+  background: rgba(10, 18, 28, 0.92);
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-align: center;
+  text-transform: uppercase;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.hud__bonus--visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
 /* Phones: keep only the playtest-essential stats. */
 @media (max-width: 640px) {
   .hud__stats {

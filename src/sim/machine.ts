@@ -1,16 +1,18 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { RigidBody, World } from '@dimforge/rapier3d-compat';
+import type { Collider, RigidBody, World } from '@dimforge/rapier3d-compat';
 import { machineConfig } from '../config/machineConfig';
 import { groupQuaternion, localToWorld } from './layout';
 import { pusherCenterLocal, pusherHullPoints } from './pusher';
 
 export interface MachineBodies {
   pusher: RigidBody;
+  /** Disabled gutter gates, raised by the shield bonus. */
+  shieldGates: [Collider, Collider];
 }
 
 /** Builds the static machine and the kinematic pusher in the tilted world frame. */
 export function buildMachine(world: World): MachineBodies {
-  const { bed, wall, lip, tray, divider, pusher } = machineConfig;
+  const { bed, wall, lip, tray, divider, gutter, pusher } = machineConfig;
   const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
 
   const addBox = (
@@ -151,5 +153,30 @@ export function buildMachine(world: World): MachineBodies {
   );
   world.createCollider(pusherCollider.setFriction(0.55).setRestitution(0.05), pusherBody);
 
-  return { pusher: pusherBody };
+  // Gutter gates stay disabled until the shield bonus raises them. They sit
+  // across the gutter mouths so a coin at the front edge bounces back onto
+  // the bed instead of dropping into a losing corner.
+  const { shield } = machineConfig.bonus;
+  const gateX = tray.halfWidth + divider.thickness + gutter.width / 2;
+  const gateHalfWidth = gutter.width / 2;
+  const gateY = shield.gateHeight / 2;
+  const gateZ = halfDepth + 0.005;
+  const gateHalfDepth = 0.015;
+  const makeGate = (x: number): Collider => {
+    const p = localToWorld({ x, y: gateY, z: gateZ });
+    return world.createCollider(
+      RAPIER.ColliderDesc.cuboid(gateHalfWidth, gateY, gateHalfDepth)
+        .setTranslation(p.x, p.y, p.z)
+        .setRotation(groupQuaternion)
+        .setFriction(0.2)
+        .setRestitution(0.1)
+        .setEnabled(false),
+      fixed,
+    );
+  };
+
+  return {
+    pusher: pusherBody,
+    shieldGates: [makeGate(gateX), makeGate(-gateX)],
+  };
 }

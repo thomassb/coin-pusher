@@ -45,9 +45,15 @@ to `main` (and on manual `workflow_dispatch`). One-time setup in the repository:
 - Kinematic pusher with a beveled convex hull, open top carry, fixed rear guard, 6.0 s cycle and
   sealed rear. Coins can land on the pusher top and ride a cycle; later coins or the rear guard
   push them off. The top ramp and 0.75 s recovery are safety nets, not a no-top rule.
-- 320-body coin pool with a 220-coin, three-layer prefill that is compacted and front-topped-up
-  during setup; round-cylinder colliders; CCD on drop; velocity/force reset and reject/refund
-  when full.
+- 320-body coin pool with a 180-coin, three-layer prefill that is compacted and front-topped-up
+  during setup, plus 12 reserved giant bodies; round-cylinder colliders; CCD on drop;
+  velocity/force reset and reject/refund when full.
+- Bonus coins (M7): seven kinds with a seeded 8% roll, a 30-drop pity timer and a 6-coin bed cap.
+  Split settles into a 2×2 cluster, multiplier pays 5, triple banks three 3-coin releases,
+  overdrive speeds the phase-based pusher ×2.4 for 8 s, earthquake applies one capped radial
+  impulse, gutter shield raises physical gates for 10 s, and giant coins make the next six
+  placements 2×/8× mass/2 credits for 8 s. Each kind has a tint, a floating glyph, a bubble in
+  the effect tray and its own stinger; the HUD banner names the win.
 - Drop with timing. The M6 two-slot feeder is the default: two fixed slots at `x = ±0.12`,
   selected by the seeded RNG with jitter, and a visual-only brass upper slide with two open
   chutes. The selected slot bezel lights cyan and the ghost/ring repeats it. The aimed drop
@@ -91,17 +97,16 @@ src/
   config/  machineConfig — all geometry and tuning values
   render/  Scene, MachineMeshes, CoinRenderer, AimOverlay, vfx/PayoutBurst
   save/    profile schema, validation and SaveStore (localStorage, debounce, migration)
-  sim/     Simulation, machine, pusher, coinPool, layout, rng, stats
+  sim/     Simulation, machine, pusher, coinPool, bonus, timing, layout, rng, stats
   ui/      Hud
   test/    Vitest suites
 ```
 
 ## Next
 
-M5 in [PLAN.md](./PLAN.md): the two-slot feeder soak is green with **252 won / 83 lost / 320 on
-bed** and **58% payback**, inside the 55–75% target. M6's reference feeder and top carry are
-implemented, and the M5 mobile pass (touch drops, responsive HUD, HUD-aware camera, adaptive
-quality) is in. Remaining: external playtest on real devices and deploying the static build. M7
-then adds local save/resume and the coloured bonus coins (four-coin split, ×5 multiplier, triple
-drop, pusher overdrive, earthquake, gutter shield and 2× giant coins). M8 adds the Tower and
-Target Coin game modes on the same machine.
+M7 is in progress: the profile save and the full bonus core (seven kinds, all effects, tints,
+glyphs, banner/effect tray, stingers) are implemented. The 600-drop bonus soak terminates at
+438 drops (pool full) with **227 won / 52 lost**, 231 credits won / 438 spent and **55.7% credit
+payback**, inside the 55–75% target. Remaining in M7: the save-v2 bed snapshot, split/shield/giant
+VFX polish, the bonus legend, and an EV/frequency pass for bonuses that sit mid-pile. M8 then
+adds the Tower and Target Coin game modes on the same machine.

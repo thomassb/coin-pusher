@@ -26,17 +26,22 @@ describe('headless soak', () => {
     () => {
       const sim = new Simulation({ prefill: true, seed: 7 });
       const stepTimes: number[] = [];
-      const rows = ['drop_index,won,lost,bed_count,top_carry'];
+      const rows = [
+        'drop_index,won,lost,credits_won,credits_spent,bed_count,bonus_bed,top_carry',
+      ];
       const stuckFrames = new Map<number, number>();
       const maxStuckSeconds = machineConfig.pusher.stuckRecoverySec + 0.5;
 
       let attempts = 0;
-      let warmupWon = 0;
-      let warmupDropped = 0;
+      let warmupCreditsWon = 0;
+      let warmupCreditsSpent = 0;
+      let warmedUp = false;
       let finiteViolations = 0;
       let boundsViolations = 0;
       let stuckViolations = 0;
       const boundsSamples: string[] = [];
+      const bonusWins = new Map<string, number>();
+      const effectStarts = new Map<string, number>();
 
       const halfWidth =
         machineConfig.bed.width / 2 +
@@ -129,38 +134,63 @@ describe('headless soak', () => {
 
         if (!placed) continue;
 
-        if (sim.dropped === WARMUP_DROPS) {
-          warmupWon = sim.won;
-          warmupDropped = sim.dropped;
+        for (const event of sim.drainEvents()) {
+          if (event.type === 'bonus-won') {
+            bonusWins.set(event.kind, (bonusWins.get(event.kind) ?? 0) + 1);
+            if (event.kind !== 'split' && event.kind !== 'multiplier' && event.kind !== 'triple' && event.kind !== 'quake') {
+              effectStarts.set(event.kind, (effectStarts.get(event.kind) ?? 0) + 1);
+            }
+          }
+        }
+
+        if (!warmedUp && sim.dropped >= WARMUP_DROPS) {
+          warmedUp = true;
+          warmupCreditsWon = sim.creditsWon;
+          warmupCreditsSpent = sim.creditsSpent;
         }
 
         if (sim.dropped % 25 === 0) {
           rows.push(
-            `${sim.dropped},${sim.won},${sim.lost},${sim.stats.bedCount},${sim.stats.topCarry}`,
+            `${sim.dropped},${sim.won},${sim.lost},${sim.creditsWon},${sim.creditsSpent},${sim.stats.bedCount},${sim.stats.bonusOnBed},${sim.stats.topCarry}`,
           );
         }
       }
 
-      const measuredDrops = sim.dropped - warmupDropped;
+      const measuredCredits =
+        sim.creditsSpent - warmupCreditsSpent;
       const payback =
-        measuredDrops > 0 ? (sim.won - warmupWon) / measuredDrops : 0;
+        measuredCredits > 0
+          ? (sim.creditsWon - warmupCreditsWon) / measuredCredits
+          : 0;
       const sorted = [...stepTimes].sort((a, b) => a - b);
       const p50 = sorted[Math.floor(sorted.length * 0.5)] ?? 0;
       const p95 = sorted[Math.floor(sorted.length * 0.95)] ?? 0;
 
       rows.push(
-        `${sim.dropped},${sim.won},${sim.lost},${sim.stats.bedCount},${sim.stats.topCarry}`,
+        `${sim.dropped},${sim.won},${sim.lost},${sim.creditsWon},${sim.creditsSpent},${sim.stats.bedCount},${sim.stats.bonusOnBed},${sim.stats.topCarry}`,
       );
+      rows.push(
+        `# payback=${(payback * 100).toFixed(1)}% bonusWins=${JSON.stringify(Object.fromEntries(bonusWins))} effects=${JSON.stringify(Object.fromEntries(effectStarts))}`,
+      );
+      const bonusPositions = sim.pool.coins
+        .filter((coin) => coin.state === 'live' && coin.kind !== 'normal')
+        .map((coin) => {
+          const local = worldToLocal(coin.body.translation());
+          return `${coin.kind}@${local.x.toFixed(2)},${local.y.toFixed(2)},${local.z.toFixed(2)}`;
+        });
+      rows.push(`# bonusLive=${bonusPositions.join(' | ')}`);
       writeFileSync(REPORT_PATH, `${rows.join('\n')}\n`, 'utf8');
 
       console.info(
         [
           'soak report',
           `drops=${sim.dropped} attempts=${attempts}`,
-          `won=${sim.won} lost=${sim.lost} bed=${sim.stats.bedCount} carry=${sim.stats.topCarry} free=${sim.stats.free}`,
+          `won=${sim.won} lost=${sim.lost} bed=${sim.stats.bedCount} bonus=${sim.stats.bonusOnBed} carry=${sim.stats.topCarry} free=${sim.stats.free}`,
+          `creditsWon=${sim.creditsWon} creditsSpent=${sim.creditsSpent}`,
           `payback=${(payback * 100).toFixed(1)}% (target 55–75%)`,
           `p50=${p50.toFixed(2)}ms p95=${p95.toFixed(2)}ms`,
           `finite=${finiteViolations} bounds=${boundsViolations} stuck=${stuckViolations}`,
+          `bonusWins=${JSON.stringify(Object.fromEntries(bonusWins))} effects=${JSON.stringify(Object.fromEntries(effectStarts))}`,
           `bounds samples: ${boundsSamples.join(' | ') || 'none'}`,
           `report=${REPORT_PATH}`,
         ].join('\n'),
@@ -171,7 +201,9 @@ describe('headless soak', () => {
       expect(stuckViolations).toBe(0);
       expect(Number.isFinite(payback)).toBe(true);
       expect(sim.stats.bedCount).toBeGreaterThanOrEqual(150);
-      expect(sim.stats.bedCount).toBeLessThanOrEqual(machineConfig.pool.live);
+      expect(sim.stats.bedCount).toBeLessThanOrEqual(
+        machineConfig.pool.live + machineConfig.pool.giant,
+      );
       expect(sim.stats.free).toBeGreaterThanOrEqual(0);
       // A full pool is a valid terminal state: the machine cannot accept more
       // coins, but every hard invariant above still has to hold.

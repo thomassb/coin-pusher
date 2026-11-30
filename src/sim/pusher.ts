@@ -1,16 +1,29 @@
 import { machineConfig } from '../config/machineConfig';
 import type { Vec3 } from './layout';
 
+/** Cosine cam face position for a pusher phase in radians. */
+export function faceZFromPhase(phase: number): number {
+  const { faceMinZ, stroke } = machineConfig.pusher;
+  return faceMinZ + (stroke / 2) * (1 - Math.cos(phase));
+}
+
 /** Cosine cam: retracted at t = 0, fully extended at half the cycle. */
 export function pusherFaceZ(timeSeconds: number): number {
-  const { faceMinZ, stroke, cycleSec } = machineConfig.pusher;
-  return faceMinZ + (stroke / 2) * (1 - Math.cos((2 * Math.PI * timeSeconds) / cycleSec));
+  const { cycleSec } = machineConfig.pusher;
+  return faceZFromPhase((2 * Math.PI * timeSeconds) / cycleSec);
 }
 
 /** Body centre in the flat local machine frame. */
 export function pusherCenterLocal(timeSeconds: number): Vec3 {
+  const { height, depth, cycleSec } = machineConfig.pusher;
+  const phase = (2 * Math.PI * timeSeconds) / cycleSec;
+  return { x: 0, y: height / 2, z: faceZFromPhase(phase) - depth / 2 };
+}
+
+/** Body centre for an explicit phase, used by the phase-based simulation. */
+export function pusherCenterFromPhase(phase: number): Vec3 {
   const { height, depth } = machineConfig.pusher;
-  return { x: 0, y: height / 2, z: pusherFaceZ(timeSeconds) - depth / 2 };
+  return { x: 0, y: height / 2, z: faceZFromPhase(phase) - depth / 2 };
 }
 
 /**
